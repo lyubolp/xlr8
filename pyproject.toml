@@ -7,7 +7,12 @@ authors = [
     { name = "Lyuboslav Karev", email = "lyubo.karev@gmail.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.2",
+    "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.10",
+]
 
 [project.scripts]
 xlr8 = "xlr8:main"
