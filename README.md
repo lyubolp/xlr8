@@ -1,5 +1,8 @@
+<img src="logo.svg" alt="xlr8" width="400">
+
 # xlr8
-I'm tired of spreadsheets
+
+I'm tired of spreadsheets. So I will make my own software for it.
 
 ## Running
 
