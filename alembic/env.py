@@ -16,6 +16,7 @@ if config.config_file_name is not None:
 
 # add your model's MetaData object here
 # for 'autogenerate' support
+import xlr8.models.models  # noqa: F401  registers models on Base.metadata
 from xlr8.db import Base
 
 target_metadata = Base.metadata
