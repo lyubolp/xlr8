@@ -222,3 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 data.db
+data.db-*
+
+src/xlr8/static
+vault
