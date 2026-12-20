@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from xlr8.models.models import Table
-from xlr8.services.table import resolve_path
+from xlr8.services.table import infer_columns, resolve_path
 
 
 def create_table(session: Session, name: str, path: str) -> Table:
@@ -12,6 +12,7 @@ def create_table(session: Session, name: str, path: str) -> Table:
     file.parent.mkdir(parents=True, exist_ok=True)
     file.touch()
     table = Table(name=name, path=path)
+    table.columns = infer_columns(table)
     session.add(table)
     session.commit()
     return table
