@@ -15,7 +15,10 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 @router.post("", response_model=TableRead, status_code=status.HTTP_201_CREATED)
 def create_table(body: TableCreate, session: SessionDep):
-    return crud.create_table(session, body.name, body.path)
+    try:
+        return crud.create_table(session, body.name, body.path)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
 
 
 @router.get("", response_model=list[TableRead])

@@ -4,9 +4,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from xlr8.models.models import Table
+from xlr8.services.table import resolve_path
 
 
 def create_table(session: Session, name: str, path: str) -> Table:
+    file = resolve_path(path)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.touch()
     table = Table(name=name, path=path)
     session.add(table)
     session.commit()
