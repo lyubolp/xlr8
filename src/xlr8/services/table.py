@@ -1,9 +1,20 @@
+import re
 from pathlib import Path
 
 import polars as pl
+from sqlalchemy.orm import Session
 
 from xlr8.config import settings
 from xlr8.models.models import Table
+from xlr8.models.schemas import ColumnType
+
+DTYPES = {
+    ColumnType.STR: pl.String,
+    ColumnType.INT: pl.Int64,
+    ColumnType.FLOAT: pl.Float64,
+    ColumnType.BOOL: pl.Boolean,
+}
+BOOLS = {"true": True, "false": False, "1": True, "0": False}
 
 
 def resolve_path(table_path: str) -> Path:
@@ -16,8 +27,118 @@ def resolve_path(table_path: str) -> Path:
     return path
 
 
+def parse_column(column: str) -> int:
+    """Excel-style column letter A-Z -> 0-based index."""
+    if re.fullmatch(r"[A-Z]", column.upper()) is None:
+        raise ValueError(f"Invalid column: {column}")
+    return ord(column.upper()) - ord("A")
+
+
+def parse_cell(cell: str) -> tuple[int, int]:
+    """Excel-style cell "C2" -> 0-based (column, row) = (2, 1). Row 1 is the first data row."""
+    match = re.fullmatch(r"([A-Za-z])([1-9][0-9]*)", cell)
+    if match is None:
+        raise ValueError(f"Invalid cell: {cell}")
+    return parse_column(match[1]), int(match[2]) - 1
+
+
+def get_columns(table: Table) -> dict[str, ColumnType]:
+    return {name: ColumnType(t) for name, t in table.columns.items()}
+
+
 def load_table(table: Table) -> pl.DataFrame:
     path = resolve_path(table.path)
     if path.stat().st_size == 0:
         return pl.DataFrame()
-    return pl.read_csv(path)
+    types = {name: DTYPES[t] for name, t in get_columns(table).items()}
+    return pl.read_csv(path, schema_overrides=types)
+
+
+def infer_columns(table: Table) -> dict[str, ColumnType]:
+    """Column types Polars infers from the CSV; anything else (e.g. dates) becomes str."""
+    schema = load_table(Table(path=table.path, columns={})).schema
+    return {name: next((t for t, d in DTYPES.items() if dtype == d), ColumnType.STR) for name, dtype in schema.items()}
+
+
+def _save(session: Session, table: Table, df: pl.DataFrame, types: dict[str, ColumnType]) -> pl.DataFrame:
+    # ponytail: CSV is written before the commit; a failed commit leaves them out of sync
+    df.write_csv(resolve_path(table.path))
+    table.columns = {name: types[name] for name in df.columns}
+    session.commit()
+    return df
+
+
+def _cast(s: pl.Series, column_type: ColumnType) -> pl.Series:
+    """Strict conversion that never silently loses data. Raises InvalidOperationError."""
+    if column_type == ColumnType.BOOL:
+        # Only true/false/1/0 (any case); Polars' own cast would turn 2 into true
+        return s.cast(pl.String).str.to_lowercase().replace_strict(BOOLS, return_dtype=pl.Boolean)
+    if column_type == ColumnType.INT and s.dtype.is_float() and (s % 1 != 0).any():
+        raise pl.exceptions.InvalidOperationError("fractional values")
+    return s.cast(DTYPES[column_type])
+
+
+def _require_column(df: pl.DataFrame, name: str) -> None:
+    if name not in df.columns:
+        raise ValueError(f"No such column: {name}")
+
+
+def add_column(session: Session, table: Table, column: str, name: str, column_type: ColumnType) -> pl.DataFrame:
+    """Insert an empty column at the given letter, shifting later columns right."""
+    index = parse_column(column)
+    df = load_table(table)
+    if index > df.width:
+        raise ValueError(f"Column {column.upper()} is past the end of the table")
+    if name in df.columns:
+        raise ValueError(f"Column already exists: {name}")
+    df.insert_column(index, pl.Series(name, [None] * df.height, dtype=DTYPES[column_type]))
+    return _save(session, table, df, get_columns(table) | {name: column_type})
+
+
+def update_column(
+    session: Session,
+    table: Table,
+    name: str,
+    new_name: str | None = None,
+    column_type: ColumnType | None = None,
+) -> pl.DataFrame:
+    """Rename a column and/or change its type. Fails if existing values can't be converted."""
+    df = load_table(table)
+    _require_column(df, name)
+    types = get_columns(table)
+    if column_type is not None:
+        try:
+            df = df.with_columns(_cast(df[name], column_type))
+        except pl.exceptions.InvalidOperationError as e:
+            raise ValueError(f"Can't convert {name} to {column_type}") from e
+        types[name] = column_type
+    if new_name is not None and new_name != name:
+        if new_name in df.columns:
+            raise ValueError(f"Column already exists: {new_name}")
+        df = df.rename({name: new_name})
+        types[new_name] = types.pop(name)
+    return _save(session, table, df, types)
+
+
+def delete_column(session: Session, table: Table, name: str) -> pl.DataFrame:
+    df = load_table(table)
+    _require_column(df, name)
+    return _save(session, table, df.drop(name), get_columns(table))
+
+
+def set_cell(session: Session, table: Table, cell: str, value: bool | str | int | float | None) -> pl.DataFrame:
+    """Set one cell, converting value to the column's type. "" clears it. Rows past the end are added."""
+    col, row = parse_cell(cell)
+    df = load_table(table)
+    if col >= df.width:
+        raise ValueError(f"No column {cell[0].upper()}")
+    name = df.columns[col]
+    try:
+        # Via str so 1.5 -> int fails instead of truncating
+        value = _cast(pl.Series([None if value in ("", None) else str(value)]), get_columns(table)[name])[0]
+    except pl.exceptions.InvalidOperationError as e:
+        raise ValueError(f"Can't convert {value!r} to {get_columns(table)[name]}") from e
+    if row >= df.height:
+        df = pl.concat([df, df.clear(row + 1 - df.height)])
+    df[row, name] = value
+    return _save(session, table, df, get_columns(table))
