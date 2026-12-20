@@ -1,6 +1,7 @@
-"""Integration tests hitting the HTTP routes."""
+"""Functional tests for routes.table (/table)."""
 
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -8,61 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 
-def create(client: TestClient, path: str = "t") -> dict[str, Any]:
-    """Create a table via the API and return its JSON."""
-    response = client.post("/tables", json={"name": "T", "path": path})
-    assert response.status_code == 201
-    return response.json()
-
-
-# /tables
-
-
-def test_table_crud(client: TestClient, root: Path) -> None:
-    """Create, read, list, rename and delete a table."""
-    table = create(client, "sub/t")
-    assert table["name"] == "T"
-    assert table["path"] == "sub/t"
-    assert (root / "sub/t.csv").exists()
-
-    assert client.get(f"/tables/{table['id']}").json() == table
-    assert client.get("/tables").json() == [table]
-
-    response = client.patch(f"/tables/{table['id']}", json={"name": "New"})
-    assert response.status_code == 200
-    assert response.json()["name"] == "New"
-
-    assert client.delete(f"/tables/{table['id']}").status_code == 204
-    assert client.get(f"/tables/{table['id']}").status_code == 404
-    assert client.get("/tables").json() == []
-
-
-def test_create_table_rejects_escape(client: TestClient) -> None:
-    """A path outside root_dir is a 400."""
-    assert client.post("/tables", json={"name": "T", "path": "../t"}).status_code == 400
-
-
-@pytest.mark.parametrize(
-    ("method", "body"),
-    [("get", None), ("patch", {"name": "x"}), ("delete", None)],
-)
-def test_missing_table_is_404(client: TestClient, method: str, body: dict[str, str] | None) -> None:
-    """Unknown ids are a 404."""
-    response = client.request(method, f"/tables/{uuid.uuid4()}", json=body)
-    assert response.status_code == 404
-
-
-def test_invalid_id_is_422(client: TestClient) -> None:
-    """Non-uuid ids fail validation."""
-    assert client.get("/tables/not-a-uuid").status_code == 422
-
-
-# /table
-
-
-def test_edit_table_contents(client: TestClient, root: Path) -> None:
+def test_edit_table_contents(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
     """Build up a table through the API and check the returned data and the CSV."""
-    table_id = create(client)["id"]
+    table_id = create()["id"]
 
     response = client.post("/table/open", json={"table_id": table_id})
     assert response.status_code == 200
@@ -98,10 +47,12 @@ def test_edit_table_contents(client: TestClient, root: Path) -> None:
         ("/table/cells/set", {"cell": "nope", "value": 1}),
     ],
 )
-def test_invalid_operation_is_400(client: TestClient, root: Path, url: str, body: dict[str, Any]) -> None:
+def test_invalid_operation_is_400(
+    client: TestClient, root: Path, create: Callable[..., dict[str, Any]], url: str, body: dict[str, Any]
+) -> None:
     """Service ValueErrors become 400s with the message as detail."""
     (root / "t.csv").write_text("a\n2\n")
-    table_id = create(client)["id"]
+    table_id = create()["id"]
     response = client.post(url, json={"table_id": table_id, **body})
     assert response.status_code == 400
     assert response.json()["detail"]
@@ -112,17 +63,17 @@ def test_unknown_table_is_404(client: TestClient) -> None:
     assert client.post("/table/open", json={"table_id": str(uuid.uuid4())}).status_code == 404
 
 
-def test_missing_file_is_404(client: TestClient, root: Path) -> None:
+def test_missing_file_is_404(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
     """A table whose CSV was deleted is a 404."""
-    table_id = create(client)["id"]
+    table_id = create()["id"]
     (root / "t.csv").unlink()
     response = client.post("/table/open", json={"table_id": table_id})
     assert response.status_code == 404
     assert response.json()["detail"] == "Table file not found"
 
 
-def test_invalid_column_type_is_422(client: TestClient) -> None:
+def test_invalid_column_type_is_422(client: TestClient, create: Callable[..., dict[str, Any]]) -> None:
     """Unknown column types fail validation."""
-    table_id = create(client)["id"]
+    table_id = create()["id"]
     body = {"table_id": table_id, "column": "A", "name": "x", "type": "date"}
     assert client.post("/table/columns/add", json=body).status_code == 422
