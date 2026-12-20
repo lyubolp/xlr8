@@ -1,3 +1,5 @@
+"""Operations on a table's CSV contents."""
+
 import re
 from pathlib import Path
 
@@ -18,6 +20,7 @@ BOOLS = {"true": True, "false": False, "1": True, "0": False}
 
 
 def resolve_path(table_path: str) -> Path:
+    """Resolve a table path (adding .csv if missing) under root_dir; raise ValueError if it escapes."""
     if not table_path.endswith(".csv"):
         table_path += ".csv"
     root = settings.root_dir.resolve()
@@ -43,10 +46,12 @@ def parse_cell(cell: str) -> tuple[int, int]:
 
 
 def get_columns(table: Table) -> dict[str, ColumnType]:
+    """Column types stored on the table, as ColumnType."""
     return {name: ColumnType(t) for name, t in table.columns.items()}
 
 
 def load_table(table: Table) -> pl.DataFrame:
+    """Read the CSV with the stored column types; an empty file gives an empty DataFrame."""
     path = resolve_path(table.path)
     if path.stat().st_size == 0:
         return pl.DataFrame()
@@ -121,12 +126,13 @@ def update_column(
 
 
 def delete_column(session: Session, table: Table, name: str) -> pl.DataFrame:
+    """Delete a column."""
     df = load_table(table)
     _require_column(df, name)
     return _save(session, table, df.drop(name), get_columns(table))
 
 
-def set_cell(session: Session, table: Table, cell: str, value: bool | str | int | float | None) -> pl.DataFrame:
+def set_cell(session: Session, table: Table, cell: str, value: bool | str | float | None) -> pl.DataFrame:
     """Set one cell, converting value to the column's type. "" clears it. Rows past the end are added."""
     col, row = parse_cell(cell)
     df = load_table(table)

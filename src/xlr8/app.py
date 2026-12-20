@@ -1,3 +1,5 @@
+"""FastAPI app: API routers plus the static SPA."""
+
 from pathlib import Path
 
 from fastapi import FastAPI

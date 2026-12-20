@@ -1,3 +1,5 @@
+"""Database engine, session factory and declarative base."""
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -8,9 +10,10 @@ SessionLocal = sessionmaker(engine)
 
 
 class Base(DeclarativeBase):
-    pass
+    """Declarative base for ORM models."""
 
 
 def get_session():
+    """FastAPI dependency yielding a database session."""
     with SessionLocal() as session:
         yield session

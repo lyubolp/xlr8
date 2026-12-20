@@ -1,3 +1,5 @@
+"""Routes operating on a single table's contents."""
+
 import uuid
 from collections.abc import Callable
 from typing import Annotated
@@ -34,24 +36,29 @@ def _run(session: Session, table_id: uuid.UUID, op: Callable[[Table], pl.DataFra
 
 @router.post("/open", response_model=TableData)
 def open_table(body: TableRef, session: SessionDep):
+    """Return the table's contents."""
     return _run(session, body.table_id, svc.load_table)
 
 
 @router.post("/columns/add", response_model=TableData)
 def add_column(body: ColumnAdd, session: SessionDep):
+    """Insert an empty column."""
     return _run(session, body.table_id, lambda t: svc.add_column(session, t, body.column, body.name, body.type))
 
 
 @router.post("/columns/update", response_model=TableData)
 def update_column(body: ColumnUpdate, session: SessionDep):
+    """Rename a column and/or change its type."""
     return _run(session, body.table_id, lambda t: svc.update_column(session, t, body.name, body.new_name, body.type))
 
 
 @router.post("/columns/delete", response_model=TableData)
 def delete_column(body: ColumnDelete, session: SessionDep):
+    """Delete a column."""
     return _run(session, body.table_id, lambda t: svc.delete_column(session, t, body.name))
 
 
 @router.post("/cells/set", response_model=TableData)
 def set_cell(body: CellSet, session: SessionDep):
+    """Set one cell's value."""
     return _run(session, body.table_id, lambda t: svc.set_cell(session, t, body.cell, body.value))

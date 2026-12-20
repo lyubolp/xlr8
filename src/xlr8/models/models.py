@@ -1,3 +1,5 @@
+"""SQLAlchemy ORM models."""
+
 import uuid
 from importlib.metadata import version
 
@@ -8,6 +10,8 @@ from xlr8.db import Base
 
 
 class Table(Base):
+    """A table: a CSV file under root_dir plus its column types."""
+
     __tablename__ = "tables"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

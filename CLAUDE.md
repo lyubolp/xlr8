@@ -7,6 +7,7 @@ A spreadsheet replacement. Tables are CSV files under a root directory, tracked 
 ## Stack
 
 - Python 3.14, managed with `uv` (`uv add <pkg>`, `uv run ...`). Source in `src/` layout, package `xlr8`.
+- Dev tools: ruff (lint + format, `ruff.toml` copied from pygrader: line length 120, isort, unused args, pep257 docstrings) and ty (type checking).
 - SQLAlchemy 2.x (typed `Mapped`/`mapped_column` style), Alembic, Pydantic + pydantic-settings, Polars, FastAPI.
 
 ## Layout
@@ -40,6 +41,6 @@ A spreadsheet replacement. Tables are CSV files under a root directory, tracked 
 - Keep it minimal: plain functions, no speculative abstractions.
 - No test suite yet. Verify changes with quick `uv run python -c ...` smoke tests against an in-memory SQLite (`create_engine("sqlite://")` + `Base.metadata.create_all`). Put temp files (`.env`, CSVs) in a scratch dir, not the repo.
 - Test routes with `uv run --with httpx` + `TestClient`, overriding `get_session` with an in-memory engine (`poolclass=StaticPool`, `check_same_thread=False`). httpx is not a project dependency.
-- `justfile`: `just run` (uvicorn with reload), `just reset` (deletes `data.db*` and `vault/`, re-runs migrations). Destructive: never run `reset` on the real repo to test it.
+- `justfile`: `just run` (uvicorn with reload), `just lint` (ruff check --fix, ruff format, ty check over `src main.py`; `alembic/` is excluded for now), `just reset` (deletes `data.db*` and `vault/`, re-runs migrations). Destructive: never run `reset` on the real repo to test it.
 - Local `.env` uses `ROOT_DIR=./vault`.
 - `.env`, `data.db` and `vault` are gitignored; keep it that way.
