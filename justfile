@@ -9,6 +9,10 @@ reset:
 
 # Lint, format and type check
 lint:
-    uv run ruff check src main.py --fix
-    uv run ruff format src main.py
-    uv run ty check src main.py
+    uv run ruff check src tests main.py --fix
+    uv run ruff format src tests main.py
+    uv run ty check src tests main.py
+
+# Run the test suite
+test:
+    uv run pytest
