@@ -14,6 +14,7 @@ class ColumnType(StrEnum):
     INT = "int"
     FLOAT = "float"
     BOOL = "bool"
+    ENUM = "enum"
 
 
 class TableCreate(BaseModel):
@@ -68,6 +69,13 @@ class ColumnDelete(TableRef):
     name: str
 
 
+class EnumSet(TableRef):
+    """Replace a column's allowed enum values."""
+
+    name: str
+    values: list[str]
+
+
 class CellSet(TableRef):
     """Set one cell's value; null clears it."""
 
@@ -80,6 +88,7 @@ class Column(BaseModel):
 
     name: str
     type: ColumnType
+    values: list[str] | None = None  # allowed values, enum columns only
 
 
 class TableData(BaseModel):

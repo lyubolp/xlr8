@@ -22,19 +22,35 @@ def test_edit_table_contents(client: TestClient, root: Path, create: Callable[..
     client.post("/table/cells/set", json={"table_id": table_id, "cell": "A1", "value": "x"})
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "B2", "value": "5"})
     assert response.json() == {
-        "columns": [{"name": "s", "type": "str"}, {"name": "n", "type": "int"}],
+        "columns": [{"name": "s", "type": "str", "values": None}, {"name": "n", "type": "int", "values": None}],
         "rows": [["x", None], [None, 5]],
     }
 
     response = client.post(
         "/table/columns/update", json={"table_id": table_id, "name": "n", "new_name": "f", "type": "float"}
     )
-    assert response.json()["columns"][1] == {"name": "f", "type": "float"}
+    assert response.json()["columns"][1] == {"name": "f", "type": "float", "values": None}
     assert response.json()["rows"][1] == [None, 5.0]
 
     response = client.post("/table/columns/delete", json={"table_id": table_id, "name": "s"})
-    assert response.json() == {"columns": [{"name": "f", "type": "float"}], "rows": [[None], [5.0]]}
+    assert response.json() == {"columns": [{"name": "f", "type": "float", "values": None}], "rows": [[None], [5.0]]}
     assert (root / "t.csv").read_text() == "f\n\n5.0\n"
+
+
+def test_enum_column(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
+    """Define an enum, make a column use it, and only its values are accepted."""
+    (root / "t.csv").write_text("size\nS\n")
+    table_id = create()["id"]
+
+    client.post("/table/enums/set", json={"table_id": table_id, "name": "size", "values": ["S", "M"]})
+    response = client.post("/table/columns/update", json={"table_id": table_id, "name": "size", "type": "enum"})
+    assert response.json()["columns"] == [{"name": "size", "type": "enum", "values": ["M", "S"]}]
+
+    response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A2", "value": "M"})
+    assert response.json()["rows"] == [["S"], ["M"]]
+    response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A1", "value": "XL"})
+    assert response.status_code == 400
+    assert (root / "t.csv").read_text() == "size\nS\nM\n"
 
 
 @pytest.mark.parametrize(
@@ -45,6 +61,7 @@ def test_edit_table_contents(client: TestClient, root: Path, create: Callable[..
         ("/table/columns/delete", {"name": "missing"}),
         ("/table/cells/set", {"cell": "A1", "value": 1.5}),
         ("/table/cells/set", {"cell": "nope", "value": 1}),
+        ("/table/enums/set", {"name": "missing", "values": ["x"]}),
     ],
 )
 def test_invalid_operation_is_400(

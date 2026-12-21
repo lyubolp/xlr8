@@ -7,7 +7,7 @@ import polars as pl
 from sqlalchemy.orm import Session
 
 from xlr8.config import settings
-from xlr8.models.models import Table
+from xlr8.models.models import Enum, Table
 from xlr8.models.schemas import ColumnType
 
 DTYPES = {
@@ -15,6 +15,7 @@ DTYPES = {
     ColumnType.INT: pl.Int64,
     ColumnType.FLOAT: pl.Float64,
     ColumnType.BOOL: pl.Boolean,
+    ColumnType.ENUM: pl.String,
 }
 BOOLS = {"true": True, "false": False, "1": True, "0": False}
 
@@ -73,8 +74,22 @@ def _save(session: Session, table: Table, df: pl.DataFrame, types: dict[str, Col
     return df
 
 
-def _cast(s: pl.Series, column_type: ColumnType) -> pl.Series:
-    """Strict conversion that never silently loses data. Raises InvalidOperationError."""
+def get_enum(table: Table, name: str) -> list[str]:
+    """Return the allowed values of a column's enum, sorted."""
+    # ponytail: sorted since rows have no order; add a position column to Enum if user-defined order matters
+    return sorted(e.value for e in table.enums if e.column_name == name)
+
+
+def _cast(s: pl.Series, column_type: ColumnType, values: list[str] | None = None) -> pl.Series:
+    """Strict conversion that never silently loses data. Raises InvalidOperationError.
+
+    Enum columns are strings; values are the allowed ones.
+    """
+    if column_type == ColumnType.ENUM:
+        s = s.cast(pl.String)
+        if not s.drop_nulls().is_in(pl.Series(values or [], dtype=pl.String).implode()).all():
+            raise pl.exceptions.InvalidOperationError("value not in enum")
+        return s
     if column_type == ColumnType.BOOL:
         # Only true/false/1/0 (any case); Polars' own cast would turn 2 into true
         return s.cast(pl.String).str.to_lowercase().replace_strict(BOOLS, return_dtype=pl.Boolean)
@@ -113,7 +128,7 @@ def update_column(
     types = get_columns(table)
     if column_type is not None:
         try:
-            df = df.with_columns(_cast(df[name], column_type))
+            df = df.with_columns(_cast(df[name], column_type, get_enum(table, name)))
         except pl.exceptions.InvalidOperationError as e:
             raise ValueError(f"Can't convert {name} to {column_type}") from e
         types[name] = column_type
@@ -121,6 +136,9 @@ def update_column(
         if new_name in df.columns:
             raise ValueError(f"Column already exists: {new_name}")
         df = df.rename({name: new_name})
+        for e in table.enums:
+            if e.column_name == name:
+                e.column_name = new_name
         types[new_name] = types.pop(name)
     return _save(session, table, df, types)
 
@@ -129,7 +147,26 @@ def delete_column(session: Session, table: Table, name: str) -> pl.DataFrame:
     """Delete a column."""
     df = load_table(table)
     _require_column(df, name)
+    table.enums = [e for e in table.enums if e.column_name != name]
     return _save(session, table, df.drop(name), get_columns(table))
+
+
+def set_enum(session: Session, table: Table, name: str, values: list[str]) -> pl.DataFrame:
+    """Replace a column's allowed enum values. Fails if an enum column holds a value that's no longer allowed."""
+    df = load_table(table)
+    _require_column(df, name)
+    values = list(dict.fromkeys(values))
+    if get_columns(table)[name] == ColumnType.ENUM:
+        try:
+            _cast(df[name], ColumnType.ENUM, values)
+        except pl.exceptions.InvalidOperationError as e:
+            raise ValueError(f"{name} holds values not in {values}") from e
+    # Keep rows for values that stay: the unit of work inserts before deleting, which would hit the unique constraint
+    kept = {e.value: e for e in table.enums if e.column_name == name}
+    others = [e for e in table.enums if e.column_name != name]
+    table.enums = others + [kept.get(v) or Enum(column_name=name, value=v) for v in values]
+    session.commit()
+    return df
 
 
 def set_cell(session: Session, table: Table, cell: str, value: bool | str | float | None) -> pl.DataFrame:
@@ -141,7 +178,8 @@ def set_cell(session: Session, table: Table, cell: str, value: bool | str | floa
     name = df.columns[col]
     try:
         # Via str so 1.5 -> int fails instead of truncating
-        value = _cast(pl.Series([None if value in ("", None) else str(value)]), get_columns(table)[name])[0]
+        s = pl.Series([None if value in ("", None) else str(value)])
+        value = _cast(s, get_columns(table)[name], get_enum(table, name))[0]
     except pl.exceptions.InvalidOperationError as e:
         raise ValueError(f"Can't convert {value!r} to {get_columns(table)[name]}") from e
     if row >= df.height:

@@ -182,6 +182,50 @@ def test_delete_column(session: Session, root: Path, make_table: Callable[[str],
         svc.delete_column(session, table, "a")
 
 
+# Enums
+
+
+def test_set_enum_replaces_values(session: Session, make_table: Callable[[str], Table]) -> None:
+    """Values are deduplicated, replaced per column, and other columns' enums are untouched."""
+    table = make_table("a,b\nx,y\n")
+    svc.set_enum(session, table, "b", ["q"])
+    svc.set_enum(session, table, "a", ["x", "y", "x"])
+    svc.set_enum(session, table, "a", ["y", "z"])
+    assert svc.get_enum(table, "a") == ["y", "z"]
+    assert svc.get_enum(table, "b") == ["q"]
+
+
+def test_set_enum_invalid(session: Session, make_table: Callable[[str], Table]) -> None:
+    """Unknown columns and dropping a value an enum column still holds raise ValueError."""
+    table = make_table("a\nx\n")
+    with pytest.raises(ValueError):
+        svc.set_enum(session, table, "missing", ["x"])
+    svc.set_enum(session, table, "a", ["x"])
+    svc.update_column(session, table, "a", column_type=ColumnType.ENUM)
+    with pytest.raises(ValueError):
+        svc.set_enum(session, table, "a", ["y"])
+    assert svc.get_enum(table, "a") == ["x"]
+
+
+def test_enum_column(session: Session, root: Path, make_table: Callable[[str], Table]) -> None:
+    """An enum column only takes its values, is stored as plain strings, and its enum follows renames and deletes."""
+    table = make_table("a,c\nx,1\n")
+    with pytest.raises(ValueError):
+        svc.update_column(session, table, "a", column_type=ColumnType.ENUM)  # no values yet
+    svc.set_enum(session, table, "a", ["x", "y"])
+    svc.update_column(session, table, "a", new_name="b", column_type=ColumnType.ENUM)
+    assert table.columns == {"b": "enum", "c": "int"}
+    assert svc.get_enum(table, "b") == ["x", "y"]
+
+    assert svc.set_cell(session, table, "A2", "y")["b"].to_list() == ["x", "y"]
+    assert read_csv(root) == "b,c\nx,1\ny,\n"
+    with pytest.raises(ValueError):
+        svc.set_cell(session, table, "A1", "z")
+
+    svc.delete_column(session, table, "b")
+    assert table.enums == []
+
+
 # Cells
 
 

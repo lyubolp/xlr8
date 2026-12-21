@@ -10,7 +10,17 @@ from sqlalchemy.orm import Session
 
 from xlr8.db import get_session
 from xlr8.models.models import Table
-from xlr8.models.schemas import CellSet, Column, ColumnAdd, ColumnDelete, ColumnUpdate, TableData, TableRef
+from xlr8.models.schemas import (
+    CellSet,
+    Column,
+    ColumnAdd,
+    ColumnDelete,
+    ColumnType,
+    ColumnUpdate,
+    EnumSet,
+    TableData,
+    TableRef,
+)
 from xlr8.services import crud
 from xlr8.services import table as svc
 
@@ -31,7 +41,11 @@ def _run(session: Session, table_id: uuid.UUID, op: Callable[[Table], pl.DataFra
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Table file not found")
     types = svc.get_columns(table)
-    return TableData(columns=[Column(name=c, type=types[c]) for c in df.columns], rows=df.rows())
+    columns = [
+        Column(name=c, type=types[c], values=svc.get_enum(table, c) if types[c] == ColumnType.ENUM else None)
+        for c in df.columns
+    ]
+    return TableData(columns=columns, rows=df.rows())
 
 
 @router.post("/open", response_model=TableData)
@@ -56,6 +70,12 @@ def update_column(body: ColumnUpdate, session: SessionDep):
 def delete_column(body: ColumnDelete, session: SessionDep):
     """Delete a column."""
     return _run(session, body.table_id, lambda t: svc.delete_column(session, t, body.name))
+
+
+@router.post("/enums/set", response_model=TableData)
+def set_enum(body: EnumSet, session: SessionDep):
+    """Replace a column's allowed enum values."""
+    return _run(session, body.table_id, lambda t: svc.set_enum(session, t, body.name, body.values))
 
 
 @router.post("/cells/set", response_model=TableData)
