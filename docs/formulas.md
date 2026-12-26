@@ -46,6 +46,8 @@ Refer to a cell by its column letter and row number, such as `B2`. Lowercase wor
 
 References don't change when columns are added or deleted. If you insert a column before `B`, `=B1` points to the new column, so check your formulas afterwards.
 
+Deleting a row does update references: if you delete row 1, `=B2*C2` becomes `=B1*C1`, and ranges that include the row shrink. A reference to the deleted row itself becomes `#REF!`, and the cell shows `#ERROR: Invalid formula` until you fix it.
+
 ## Ranges
 
 A range is a block of cells, written as two opposite corners with a colon between them. Ranges only work inside functions.
@@ -79,7 +81,7 @@ If a formula can't be calculated, its cell shows `#ERROR:` and the reason. The r
 
 | Message                      | Cause                                                                                     | Example       |
 |------------------------------|-------------------------------------------------------------------------------------------|---------------|
-| `Invalid formula`            | A typo, a missing part, or something that isn't supported                                 | `=1+`         |
+| `Invalid formula`            | A typo, a missing part, something that isn't supported, or a reference to a deleted row (`#REF!`) | `=1+`         |
 | `Unsupported operator`       | An operator other than `+`, `-`, `*` and `/`                                              | `=C1^2`       |
 | `Unknown function: AVG`      | The function doesn't exist                                                                | `=AVG(C1:C3)` |
 | `Invalid cell: price`        | Not a cell reference; column names can't be used                                          | `=price*2`    |

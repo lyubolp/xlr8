@@ -1,6 +1,7 @@
 """Operations on a table's CSV contents."""
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 import polars as pl
@@ -245,19 +246,67 @@ def get_cell(table: Table, cell: str) -> bool | str | int | float | None:
 
 
 def set_cell(session: Session, table: Table, cell: str, value: bool | str | float | None) -> pl.DataFrame:
-    """Set one cell, converting value to the column's type. "" clears it. Rows past the end are added."""
-    col, row = parse_cell(cell)
+    """Set one cell; see set_cells."""
+    return set_cells(session, table, {cell: value})
+
+
+def set_cells(session: Session, table: Table, cells: Mapping[str, bool | str | float | None]) -> pl.DataFrame:
+    """Set cells, converting values to their column's type. "" clears a cell. Rows past the end are added.
+
+    If any cell or value is invalid, nothing is changed.
+    """
     df = load_table(table)
-    if col >= df.width:
-        raise ValueError(f"No column {cell[0].upper()}")
-    name = df.columns[col]
-    try:
+    types = get_columns(table)
+    date_parts = get_date_parts(table)
+    converted = []
+    for cell, value in cells.items():
+        col, row = parse_cell(cell)
+        if col >= df.width:
+            raise ValueError(f"No column {cell[0].upper()}")
+        name = df.columns[col]
         # Via str so 1.5 -> int fails instead of truncating
         s = pl.Series(values=[None if value in ("", None) else str(value)])
-        value = _cast(s, get_columns(table)[name], get_enum(table, name), get_date_parts(table).get(name))[0]
-    except pl.exceptions.InvalidOperationError as e:
-        raise ValueError(f"Can't convert {value!r} to {get_columns(table)[name]}") from e
-    if row >= df.height:
-        df = pl.concat([df, df.clear(row + 1 - df.height)])
-    df[row, name] = value
-    return _save(session, table, df, get_columns(table))
+        try:
+            converted.append((row, name, _cast(s, types[name], get_enum(table, name), date_parts.get(name))[0]))
+        except pl.exceptions.InvalidOperationError as e:
+            raise ValueError(f"{cell}: Can't convert {value!r} to {types[name]}") from e
+        except ValueError as e:
+            raise ValueError(f"{cell}: {e}") from e
+    height = max((row + 1 for row, _, _ in converted), default=0)
+    if height > df.height:
+        df = pl.concat([df, df.clear(height - df.height)])
+    for row, name, value in converted:
+        df[row, name] = value
+    return _save(session, table, df, types)
+
+
+def delete_row(session: Session, table: Table, row: int) -> pl.DataFrame:
+    """Delete a row (1 is the first data row) and update the references in formulas to the rows that move up."""
+    df = load_table(table)
+    if not 1 <= row <= df.height:
+        raise ValueError(f"No row {row}")
+    df = pl.concat([df.head(row - 1), df.tail(df.height - row)])
+    types = get_columns(table)
+    for name in df.columns:
+        if types[name] == ColumnType.FORMULA:
+            values = [_remove_row(v, row) if v is not None and v.startswith("=") else v for v in df[name]]
+            df = df.with_columns(pl.Series(name, values, dtype=pl.String))
+    return _save(session, table, df, types)
+
+
+def _remove_row(formula: str, row: int) -> str:
+    """Adjust a formula's references to a row's deletion. Ranges shrink; references to only that row become #REF!."""
+
+    def adjust(match: re.Match[str]) -> str:
+        col1, row1, colon, col2, row2 = match.groups()
+        start = int(row1)
+        end = int(row2) if row2 else start
+        low, high = min(start, end), max(start, end)
+        low, high = low - (low > row), high - (high >= row)
+        if low > high:
+            return "#REF!"  # not valid in a formula, so the cell shows an error
+        start, end = (low, high) if start <= end else (high, low)
+        return f"{col1}{start}{colon}{col2}{end}" if colon else f"{col1}{start}"
+
+    cell = r"([A-Za-z])([1-9][0-9]*)"
+    return re.sub(rf"\b{cell}(?:(\s*:\s*){cell})?\b", adjust, formula)

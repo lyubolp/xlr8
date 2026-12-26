@@ -12,6 +12,7 @@ from xlr8.models.models import Table
 from xlr8.models.schemas import (
     CellRef,
     CellSet,
+    CellsSet,
     CellValue,
     Column,
     ColumnAdd,
@@ -19,6 +20,7 @@ from xlr8.models.schemas import (
     ColumnType,
     ColumnUpdate,
     EnumSet,
+    RowDelete,
     TableData,
     TableRef,
 )
@@ -102,6 +104,13 @@ def delete_column(body: ColumnDelete, table: TableDep, session: SessionDep):
     return _build_table_response(table, df)
 
 
+@router.post("/rows/delete", response_model=TableData)
+def delete_row(body: RowDelete, table: TableDep, session: SessionDep):
+    """Delete a row, moving later ones up and updating formulas to match."""
+    df = table_service.delete_row(session, table, body.row)
+    return _build_table_response(table, df)
+
+
 @router.post("/enums/set", response_model=TableData)
 def set_enum(body: EnumSet, table: TableDep, session: SessionDep):
     """Replace a column's allowed enum values."""
@@ -119,4 +128,11 @@ def get_raw_cell(body: CellRef, table: TableDep):
 def set_cell(body: CellSet, table: TableDep, session: SessionDep):
     """Set one cell's value."""
     df = table_service.set_cell(session, table, body.cell, body.value)
+    return _build_table_response(table, df)
+
+
+@router.post("/cells/set-many", response_model=TableData)
+def set_cells(body: CellsSet, table: TableDep, session: SessionDep):
+    """Set several cells; if any value is invalid, none are changed."""
+    df = table_service.set_cells(session, table, body.cells)
     return _build_table_response(table, df)

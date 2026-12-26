@@ -102,6 +102,18 @@ class CellSet(CellRef):
     value: bool | str | int | float | None
 
 
+class CellsSet(TableRef):
+    """Set several cells at once, e.g. {"A1": 5, "B1": null}; null clears a cell."""
+
+    cells: dict[str, bool | str | int | float | None]
+
+
+class RowDelete(TableRef):
+    """Delete a row by number; row 1 is the first data row."""
+
+    row: int
+
+
 class CellValue(BaseModel):
     """One cell's value."""
 

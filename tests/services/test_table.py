@@ -336,3 +336,64 @@ def test_date_parts_invalid(session: Session, make_table: Callable[[str], Table]
         svc.add_column(session, table, "B", "e", ColumnType.DATE)
     with pytest.raises(ValueError, match="Only date columns"):
         svc.update_column(session, table, "d", date_parts=[DatePart.YEAR])
+
+
+def test_set_cells(session: Session, root: Path, make_table: Callable[[str], Table]) -> None:
+    """Several cells are set at once, padding rows up to the last one."""
+    table = make_table("a,b\n1,x\n")
+    df = svc.set_cells(session, table, {"B3": "z", "a1": "5", "B1": None})
+    assert df.rows() == [(5, None), (None, None), (None, "z")]
+    assert read_csv(root) == "a,b\n5,\n,\n,z\n"
+
+
+@pytest.mark.parametrize("cell", ["A2", "Z1", "A0"])
+def test_set_cells_is_all_or_nothing(
+    session: Session, root: Path, cell: str, make_table: Callable[[str], Table]
+) -> None:
+    """One invalid cell rejects the whole change, and the error names it."""
+    table = make_table("a,b\n1,x\n")
+    with pytest.raises(ValueError, match=f"{cell}|No column {cell[0]}"):
+        svc.set_cells(session, table, {"B1": "y", cell: "text"})
+    assert read_csv(root) == "a,b\n1,x\n"
+
+
+def test_delete_row(session: Session, root: Path, make_table: Callable[[str], Table]) -> None:
+    """Later rows move up; the last remaining row can be deleted, keeping columns and types."""
+    table = make_table("a,b\n1,x\n2,y\n")
+    assert svc.delete_row(session, table, 1).rows() == [(2, "y")]
+    assert read_csv(root) == "a,b\n2,y\n"
+    assert svc.delete_row(session, table, 1).rows() == []
+    assert svc.set_cell(session, table, "A1", 3).rows() == [(3, None)]
+
+
+@pytest.mark.parametrize("row", [-1, 0, 2])
+def test_delete_row_invalid(session: Session, root: Path, row: int, make_table: Callable[[str], Table]) -> None:
+    """Rows that don't exist raise ValueError and leave the CSV unchanged."""
+    table = make_table("a\n1\n")
+    with pytest.raises(ValueError, match=f"No row {row}"):
+        svc.delete_row(session, table, row)
+    assert read_csv(root) == "a\n1\n"
+
+
+@pytest.mark.parametrize(
+    ("formula", "expected"),
+    [
+        ("=A1+b3*A10", "=A1+b2*A9"),
+        ("=A2+1", "=#REF!+1"),
+        ("=SUM(A1:A3)", "=SUM(A1:A2)"),
+        ("=SUM(A2:B4)", "=SUM(A2:B3)"),
+        ("=SUM(A1:A2)", "=SUM(A1:A1)"),
+        ("=SUM(A3 : A1)", "=SUM(A2 : A1)"),
+        ("=SUM(A2:B2)", "=SUM(#REF!)"),
+        ("=1e5+2.5", "=1e5+2.5"),
+        ("A3", "A3"),
+    ],
+)
+def test_delete_row_updates_formulas(
+    session: Session, formula: str, expected: str, make_table: Callable[[str], Table]
+) -> None:
+    """Deleting row 2 adjusts references in formula columns only."""
+    table = make_table("f,s\nx,=A3\n,\n")
+    svc.update_column(session, table, "f", column_type=ColumnType.FORMULA)
+    svc.set_cell(session, table, "A1", formula)
+    assert svc.delete_row(session, table, 2).rows() == [(expected, "=A3")]

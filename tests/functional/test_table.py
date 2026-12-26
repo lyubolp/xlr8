@@ -141,3 +141,21 @@ def test_invalid_column_type_is_422(client: TestClient, create: Callable[..., di
     table_id = create()["id"]
     body = {"table_id": table_id, "column": "A", "name": "x", "type": "nope"}
     assert client.post("/table/columns/add", json=body).status_code == 422
+
+
+def test_set_many_cells_and_delete_row(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
+    """Fill rows in one request, then delete one; formulas keep pointing at their own row."""
+    (root / "t.csv").write_text("n,total\n1,\n")
+    ref = {"table_id": create()["id"]}
+    client.post("/table/columns/update", json={**ref, "name": "total", "type": "formula"})
+    cells = {"B1": "=A1*2", "A2": 5, "B2": "=A2*2", "A3": 7, "B3": "=A1+A3"}
+    response = client.post("/table/cells/set-many", json={**ref, "cells": cells})
+    assert response.json()["rows"] == [[1, 2], [5, 10], [7, 8]]
+
+    response = client.post("/table/rows/delete", json={**ref, "row": 1})
+    assert response.json()["rows"] == [[5, 10], [7, "#ERROR: Invalid formula"]]
+
+    response = client.post("/table/cells/set-many", json={**ref, "cells": {"A1": 6, "A2": "x"}})
+    assert (response.status_code, response.json()["detail"]) == (400, "A2: Can't convert 'x' to int")
+    assert client.post("/table/open", json=ref).json()["rows"][0] == [5, 10]
+    assert client.post("/table/rows/delete", json={**ref, "row": 9}).status_code == 400

@@ -390,6 +390,48 @@
         }
       }
     },
+    "/table/rows/delete": {
+      "post": {
+        "tags": [
+          "table"
+        ],
+        "summary": "Delete Row",
+        "description": "Delete a row, moving later ones up and updating formulas to match.",
+        "operationId": "delete_row_table_rows_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableData"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/table/enums/set": {
       "post": {
         "tags": [
@@ -515,6 +557,48 @@
           }
         }
       }
+    },
+    "/table/cells/set-many": {
+      "post": {
+        "tags": [
+          "table"
+        ],
+        "summary": "Set Cells",
+        "description": "Set several cells; if any value is invalid, none are changed.",
+        "operationId": "set_cells_table_cells_set_many_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CellsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableData"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -609,6 +693,45 @@
         ],
         "title": "CellValue",
         "description": "One cell's value."
+      },
+      "CellsSet": {
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Table Id"
+          },
+          "cells": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_id",
+          "cells"
+        ],
+        "title": "CellsSet",
+        "description": "Set several cells at once, e.g. {\"A1\": 5, \"B1\": null}; null clears a cell."
       },
       "Column": {
         "properties": {
@@ -840,6 +963,26 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "RowDelete": {
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Table Id"
+          },
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_id",
+          "row"
+        ],
+        "title": "RowDelete",
+        "description": "Delete a row by number; row 1 is the first data row."
       },
       "TableCreate": {
         "properties": {
