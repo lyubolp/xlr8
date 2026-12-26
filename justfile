@@ -16,3 +16,7 @@ lint:
 # Run the test suite
 test:
     uv run pytest
+
+# Regenerate docs/openapi.json from the FastAPI app
+openapi:
+    uv run python -c 'import json, pathlib; from xlr8.app import app; pathlib.Path("docs/openapi.json").write_text(json.dumps(app.openapi(), indent=2) + "\n")'

@@ -1,7 +1,7 @@
 """Routes operating on a single table's contents."""
 
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Any
 
 import polars as pl
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -22,7 +22,7 @@ from xlr8.models.schemas import (
     TableData,
     TableRef,
 )
-from xlr8.services import crud, formulas
+from xlr8.services import crud, dates, formulas
 from xlr8.services import table as table_service
 
 router = APIRouter(prefix="/table", tags=["table"])
@@ -51,14 +51,20 @@ TableDep = Annotated[Table, Depends(_get_table)]
 
 
 def _build_table_response(table: Table, df: pl.DataFrame) -> TableData:
-    """Build the response from a table and its raw contents, evaluating formula columns."""
+    """Build the response from a table and its raw contents, evaluating formulas and formatting dates."""
     types = table_service.get_columns(table)
-    columns = [Column.create(c, types[c], table_service.get_enum(table, c)) for c in df.columns]
+    date_parts = table_service.get_date_parts(table)
+    columns = [Column.create(c, types[c], table_service.get_enum(table, c), date_parts.get(c)) for c in df.columns]
     cache: formulas.Cache = {}
-    rows = [
-        [formulas.evaluate(df, c, i, cache) if types[c] == ColumnType.FORMULA else v for c, v in zip(df.columns, row)]
-        for i, row in enumerate(df.rows())
-    ]
+
+    def display(name: str, row: int, value: Any) -> Any:
+        if types[name] == ColumnType.FORMULA:
+            return formulas.evaluate(df, name, row, cache)
+        if types[name] == ColumnType.DATE and value is not None:
+            return dates.format_date(value, date_parts[name])
+        return value
+
+    rows = [[display(c, i, v) for c, v in zip(df.columns, row)] for i, row in enumerate(df.rows())]
     return TableData(columns=columns, rows=rows)
 
 
@@ -78,14 +84,14 @@ def get_column_types():
 @router.post("/columns/add", response_model=TableData)
 def add_column(body: ColumnAdd, table: TableDep, session: SessionDep):
     """Insert an empty column."""
-    df = table_service.add_column(session, table, body.column, body.name, body.type)
+    df = table_service.add_column(session, table, body.column, body.name, body.type, body.date_parts)
     return _build_table_response(table, df)
 
 
 @router.post("/columns/update", response_model=TableData)
 def update_column(body: ColumnUpdate, table: TableDep, session: SessionDep):
     """Rename a column and/or change its type."""
-    df = table_service.update_column(session, table, body.name, body.new_name, body.type)
+    df = table_service.update_column(session, table, body.name, body.new_name, body.type, body.date_parts)
     return _build_table_response(table, df)
 
 
@@ -105,7 +111,7 @@ def set_enum(body: EnumSet, table: TableDep, session: SessionDep):
 
 @router.post("/cells/raw", response_model=CellValue)
 def get_raw_cell(body: CellRef, table: TableDep):
-    """Return one cell's raw value; differs from the table's contents only for formulas."""
+    """Return one cell's raw value; differs from the table's contents only for formulas and dates."""
     return CellValue(value=table_service.get_cell(table, body.cell))
 
 

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from xlr8.config import settings
 from xlr8.models.models import Enum, Table
-from xlr8.models.schemas import ColumnType
+from xlr8.models.schemas import ColumnType, DatePart
+from xlr8.services.dates import normalize_parts, parse_date
 
 DTYPES = {
     ColumnType.STR: pl.String,
@@ -17,6 +18,7 @@ DTYPES = {
     ColumnType.BOOL: pl.Boolean,
     ColumnType.ENUM: pl.String,
     ColumnType.FORMULA: pl.String,
+    ColumnType.DATE: pl.String,
 }
 BOOLS = {"true": True, "false": False, "1": True, "0": False}
 
@@ -52,6 +54,11 @@ def get_columns(table: Table) -> dict[str, ColumnType]:
     return {name: ColumnType(t) for name, t in table.columns.items()}
 
 
+def get_date_parts(table: Table) -> dict[str, list[DatePart]]:
+    """Return the parts of each date column, as DatePart."""
+    return {name: [DatePart(p) for p in parts] for name, parts in table.date_parts.items()}
+
+
 def load_table(table: Table) -> pl.DataFrame:
     """Read the CSV with the stored column types; an empty file gives an empty DataFrame."""
     path = resolve_path(table.path)
@@ -67,10 +74,20 @@ def infer_columns(table: Table) -> dict[str, ColumnType]:
     return {name: next((t for t, d in DTYPES.items() if dtype == d), ColumnType.STR) for name, dtype in schema.items()}
 
 
-def _save(session: Session, table: Table, df: pl.DataFrame, types: dict[str, ColumnType]) -> pl.DataFrame:
+def _save(
+    session: Session,
+    table: Table,
+    df: pl.DataFrame,
+    types: dict[str, ColumnType],
+    date_parts: dict[str, list[DatePart]] | None = None,
+) -> pl.DataFrame:
+    """Write the CSV and store the column types and date parts (None keeps them), dropping those no longer used."""
     # ponytail: CSV is written before the commit; a failed commit leaves them out of sync
     df.write_csv(resolve_path(table.path))
     table.columns = {name: types[name] for name in df.columns}
+    if date_parts is None:
+        date_parts = get_date_parts(table)
+    table.date_parts = {name: list(date_parts[name]) for name in df.columns if types[name] == ColumnType.DATE}
     session.commit()
     return df
 
@@ -81,11 +98,19 @@ def get_enum(table: Table, name: str) -> list[str]:
     return sorted(e.value for e in table.enums if e.column_name == name)
 
 
-def _cast(s: pl.Series, column_type: ColumnType, values: list[str] | None = None) -> pl.Series:
-    """Strict conversion that never silently loses data. Raises InvalidOperationError.
+def _cast(
+    s: pl.Series,
+    column_type: ColumnType,
+    values: list[str] | None = None,
+    date_parts: list[DatePart] | None = None,
+) -> pl.Series:
+    """Strict conversion that never silently loses data. Raises InvalidOperationError, or ValueError for dates.
 
-    Enum columns are strings; values are the allowed ones.
+    Enum columns are strings; values are the allowed ones. Date columns are strings holding date_parts.
     """
+    if column_type == ColumnType.DATE:
+        dates = [None if v is None else parse_date(v, date_parts or []) for v in s.cast(pl.String)]
+        return pl.Series(s.name, dates, dtype=pl.String)
     if column_type == ColumnType.ENUM:
         s = s.cast(pl.String)
         if not s.drop_nulls().is_in(pl.Series(values or [], dtype=pl.String).implode()).all():
@@ -104,8 +129,35 @@ def _require_column(df: pl.DataFrame, name: str) -> None:
         raise ValueError(f"No such column: {name}")
 
 
-def add_column(session: Session, table: Table, column: str, name: str, column_type: ColumnType) -> pl.DataFrame:
+def _check_date_parts(column_type: ColumnType | None, date_parts: list[DatePart] | None) -> list[DatePart]:
+    """Return the normalized parts, empty if it isn't a date column. Date columns need parts, others can't have any."""
+    if column_type == ColumnType.DATE:
+        return normalize_parts(date_parts or [])
+    if date_parts is not None:
+        raise ValueError("Only date columns can have date parts")
+    return []
+
+
+def _change_date_parts(s: pl.Series, old: list[DatePart], new: list[DatePart]) -> pl.Series:
+    """Prepare a date column's values for new parts. Fails if that would lose, make up or reinterpret data."""
+    if old == new or s.null_count() == len(s):
+        return s
+    full = {DatePart.YEAR, DatePart.MONTH, DatePart.DATE}
+    if full <= set(old) & set(new) and DatePart.TIMESTAMP not in new:
+        return s.str.head(len("YYYY-MM-DD"))  # only the weekday differs, and it follows from the date
+    raise ValueError(f"Can't change the date parts of {s.name}: it has values")
+
+
+def add_column(
+    session: Session,
+    table: Table,
+    column: str,
+    name: str,
+    column_type: ColumnType,
+    date_parts: list[DatePart] | None = None,
+) -> pl.DataFrame:
     """Insert an empty column at the given letter, shifting later columns right."""
+    parts = _check_date_parts(column_type, date_parts)
     index = parse_column(column)
     df = load_table(table)
     if index > df.width:
@@ -113,7 +165,7 @@ def add_column(session: Session, table: Table, column: str, name: str, column_ty
     if name in df.columns:
         raise ValueError(f"Column already exists: {name}")
     df.insert_column(index, pl.Series(name, [None] * df.height, dtype=DTYPES[column_type]))
-    return _save(session, table, df, get_columns(table) | {name: column_type})
+    return _save(session, table, df, get_columns(table) | {name: column_type}, get_date_parts(table) | {name: parts})
 
 
 def update_column(
@@ -122,17 +174,29 @@ def update_column(
     name: str,
     new_name: str | None = None,
     column_type: ColumnType | None = None,
+    date_parts: list[DatePart] | None = None,
 ) -> pl.DataFrame:
-    """Rename a column and/or change its type. Fails if existing values can't be converted."""
+    """Rename a column and/or change its type. Fails if existing values can't be converted.
+
+    date_parts goes with column_type date; None keeps the parts of a column that already is one.
+    """
     df = load_table(table)
     _require_column(df, name)
     types = get_columns(table)
+    all_parts = get_date_parts(table)
+    if column_type == ColumnType.DATE and date_parts is None:
+        date_parts = all_parts.get(name)
+    parts = _check_date_parts(column_type, date_parts)
     if column_type is not None:
+        s = df[name]
+        if types[name] == column_type == ColumnType.DATE:
+            s = _change_date_parts(s, all_parts[name], parts)
         try:
-            df = df.with_columns(_cast(df[name], column_type, get_enum(table, name)))
+            df = df.with_columns(_cast(s, column_type, get_enum(table, name), parts))
         except pl.exceptions.InvalidOperationError as e:
             raise ValueError(f"Can't convert {name} to {column_type}") from e
         types[name] = column_type
+        all_parts[name] = parts
     if new_name is not None and new_name != name:
         if new_name in df.columns:
             raise ValueError(f"Column already exists: {new_name}")
@@ -141,7 +205,8 @@ def update_column(
             if e.column_name == name:
                 e.column_name = new_name
         types[new_name] = types.pop(name)
-    return _save(session, table, df, types)
+        all_parts[new_name] = all_parts.pop(name, [])
+    return _save(session, table, df, types, all_parts)
 
 
 def delete_column(session: Session, table: Table, name: str) -> pl.DataFrame:
@@ -171,7 +236,7 @@ def set_enum(session: Session, table: Table, name: str, values: list[str]) -> pl
 
 
 def get_cell(table: Table, cell: str) -> bool | str | int | float | None:
-    """Return one cell's raw value, as stored in the CSV (formulas aren't evaluated). Rows past the end are None."""
+    """Return one cell's raw value, as stored in the CSV (formulas and dates as typed). Rows past the end are None."""
     col, row = parse_cell(cell)
     df = load_table(table)
     if col >= df.width:
@@ -189,7 +254,7 @@ def set_cell(session: Session, table: Table, cell: str, value: bool | str | floa
     try:
         # Via str so 1.5 -> int fails instead of truncating
         s = pl.Series(values=[None if value in ("", None) else str(value)])
-        value = _cast(s, get_columns(table)[name], get_enum(table, name))[0]
+        value = _cast(s, get_columns(table)[name], get_enum(table, name), get_date_parts(table).get(name))[0]
     except pl.exceptions.InvalidOperationError as e:
         raise ValueError(f"Can't convert {value!r} to {get_columns(table)[name]}") from e
     if row >= df.height:

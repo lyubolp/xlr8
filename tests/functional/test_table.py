@@ -22,18 +22,24 @@ def test_edit_table_contents(client: TestClient, root: Path, create: Callable[..
     client.post("/table/cells/set", json={"table_id": table_id, "cell": "A1", "value": "x"})
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "B2", "value": "5"})
     assert response.json() == {
-        "columns": [{"name": "s", "type": "str", "values": None}, {"name": "n", "type": "int", "values": None}],
+        "columns": [
+            {"name": "s", "type": "str", "values": None, "date_parts": None},
+            {"name": "n", "type": "int", "values": None, "date_parts": None},
+        ],
         "rows": [["x", None], [None, 5]],
     }
 
     response = client.post(
         "/table/columns/update", json={"table_id": table_id, "name": "n", "new_name": "f", "type": "float"}
     )
-    assert response.json()["columns"][1] == {"name": "f", "type": "float", "values": None}
+    assert response.json()["columns"][1] == {"name": "f", "type": "float", "values": None, "date_parts": None}
     assert response.json()["rows"][1] == [None, 5.0]
 
     response = client.post("/table/columns/delete", json={"table_id": table_id, "name": "s"})
-    assert response.json() == {"columns": [{"name": "f", "type": "float", "values": None}], "rows": [[None], [5.0]]}
+    assert response.json() == {
+        "columns": [{"name": "f", "type": "float", "values": None, "date_parts": None}],
+        "rows": [[None], [5.0]],
+    }
     assert (root / "t.csv").read_text() == "f\n\n5.0\n"
 
 
@@ -44,7 +50,7 @@ def test_enum_column(client: TestClient, root: Path, create: Callable[..., dict[
 
     client.post("/table/enums/set", json={"table_id": table_id, "name": "size", "values": ["S", "M"]})
     response = client.post("/table/columns/update", json={"table_id": table_id, "name": "size", "type": "enum"})
-    assert response.json()["columns"] == [{"name": "size", "type": "enum", "values": ["M", "S"]}]
+    assert response.json()["columns"] == [{"name": "size", "type": "enum", "values": ["M", "S"], "date_parts": None}]
 
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A2", "value": "M"})
     assert response.json()["rows"] == [["S"], ["M"]]
@@ -71,6 +77,25 @@ def test_formula_column(client: TestClient, root: Path, create: Callable[..., di
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "B2", "value": "=1/0"})
     assert response.status_code == 200
     assert response.json()["rows"] == [[1, 2], [None, "#ERROR: Division by zero"]]
+
+
+def test_date_column(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
+    """The CSV and the raw endpoint have the stored value, the response has the formatted one."""
+    table_id = create()["id"]
+    body = {"table_id": table_id, "column": "A", "name": "d", "type": "date", "date_parts": ["month", "year"]}
+    response = client.post("/table/columns/add", json=body)
+    assert response.json()["columns"] == [
+        {"name": "d", "type": "date", "values": None, "date_parts": ["year", "month"]}
+    ]
+
+    response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A2", "value": "2026-12"})
+    assert response.json()["rows"] == [[None], ["December 2026"]]
+    response = client.post("/table/cells/raw", json={"table_id": table_id, "cell": "A2"})
+    assert response.json() == {"value": "2026-12"}
+    assert (root / "t.csv").read_text() == "d\n\n2026-12\n"
+
+    body = {"table_id": table_id, "name": "d", "type": "date", "date_parts": ["month"]}
+    assert client.post("/table/columns/update", json=body).status_code == 400
 
 
 @pytest.mark.parametrize(
@@ -114,5 +139,5 @@ def test_missing_file_is_404(client: TestClient, root: Path, create: Callable[..
 def test_invalid_column_type_is_422(client: TestClient, create: Callable[..., dict[str, Any]]) -> None:
     """Unknown column types fail validation."""
     table_id = create()["id"]
-    body = {"table_id": table_id, "column": "A", "name": "x", "type": "date"}
+    body = {"table_id": table_id, "column": "A", "name": "x", "type": "nope"}
     assert client.post("/table/columns/add", json=body).status_code == 422

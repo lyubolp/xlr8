@@ -20,6 +20,8 @@ class Table(Base):
     path: Mapped[str]
     # Column name -> ColumnType value, in CSV column order. Reassign (don't mutate) to persist changes.
     columns: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
+    # Date column name -> its DatePart values. Reassign (don't mutate) to persist changes.
+    date_parts: Mapped[dict[str, list[str]]] = mapped_column(JSON, default=dict, server_default="{}")
     enums: Mapped[list[Enum]] = relationship(back_populates="table", cascade="all, delete-orphan")
 
 

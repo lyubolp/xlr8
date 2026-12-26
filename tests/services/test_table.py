@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from xlr8.models.models import Table
-from xlr8.models.schemas import ColumnType
+from xlr8.models.schemas import ColumnType, DatePart
 from xlr8.services import crud
 from xlr8.services import table as svc
 
@@ -283,3 +283,56 @@ def test_get_cell(make_table: Callable[[str], Table]) -> None:
     assert svc.get_cell(table, "A2") is None
     with pytest.raises(ValueError, match="No column C"):
         svc.get_cell(table, "C1")
+
+
+def test_date_column(session: Session, root: Path, make_table: Callable[[str], Table]) -> None:
+    """Date values are validated and stored with leading zeros; the parts follow the column."""
+    table = make_table("d\n2026-1\n")
+    parts = [DatePart.MONTH, DatePart.YEAR]
+    svc.update_column(session, table, "d", column_type=ColumnType.DATE, date_parts=parts)
+    svc.set_cell(session, table, "A2", "2026-12")
+    assert (root / "t.csv").read_text() == "d\n2026-01\n2026-12\n"
+    with pytest.raises(ValueError, match="expected YYYY-MM"):
+        svc.set_cell(session, table, "A1", "December")
+
+    svc.update_column(session, table, "d", new_name="e")
+    svc.update_column(session, table, "e", column_type=ColumnType.DATE)
+    assert svc.get_date_parts(table) == {"e": ["year", "month"]}
+    svc.add_column(session, table, "A", "m", ColumnType.DATE, [DatePart.MONTH])
+    svc.set_cell(session, table, "A1", 5)
+    assert svc.load_table(table).rows() == [("05", "2026-01"), (None, "2026-12")]
+
+    svc.update_column(session, table, "e", column_type=ColumnType.STR)
+    assert svc.get_date_parts(table) == {"m": ["month"]}
+    svc.delete_column(session, table, "m")
+    assert svc.get_date_parts(table) == {}
+
+
+def test_change_date_parts(session: Session, make_table: Callable[[str], Table]) -> None:
+    """With values only the weekday of a full date can be added or removed; without, anything goes."""
+    table = make_table("d\n2026-12-25\n")
+    full = [DatePart.YEAR, DatePart.MONTH, DatePart.DATE]
+
+    def update(parts: list[DatePart]) -> str | None:
+        return svc.update_column(session, table, "d", column_type=ColumnType.DATE, date_parts=parts)["d"][0]
+
+    assert update(full) == "2026-12-25"
+    assert update([*full, DatePart.DAY]) == "2026-12-25 Friday"
+    assert update(full) == "2026-12-25"
+    for parts in [[DatePart.YEAR], [DatePart.YEAR, DatePart.MONTH], [DatePart.TIMESTAMP]]:
+        with pytest.raises(ValueError, match="it has values"):
+            update(parts)
+    svc.set_cell(session, table, "A1", None)
+    assert update([DatePart.TIMESTAMP]) is None
+    assert svc.get_date_parts(table) == {"d": ["timestamp"]}
+
+
+def test_date_parts_invalid(session: Session, make_table: Callable[[str], Table]) -> None:
+    """Date columns need parts, other columns can't have any."""
+    table = make_table("d\n2026\n")
+    with pytest.raises(ValueError, match="at least one"):
+        svc.update_column(session, table, "d", column_type=ColumnType.DATE)
+    with pytest.raises(ValueError, match="at least one"):
+        svc.add_column(session, table, "B", "e", ColumnType.DATE)
+    with pytest.raises(ValueError, match="Only date columns"):
+        svc.update_column(session, table, "d", date_parts=[DatePart.YEAR])

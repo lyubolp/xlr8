@@ -41,6 +41,7 @@ Refer to a cell by its column letter and row number, such as `B2`. Lowercase wor
 - You can refer to other formula cells: `=D1+D2` gives 39.
 - An empty cell counts as 0, and so does a row past the end of the table.
 - In calculations, `true` counts as 1 and `false` as 0.
+- Dates count as text, in the form you type them in (`2026-12`, not `December 2026`).
 - Text can't be used in a calculation, but a reference on its own copies it: `=A1` gives `Pen`.
 
 References don't change when columns are added or deleted. If you insert a column before `B`, `=B1` points to the new column, so check your formulas afterwards.

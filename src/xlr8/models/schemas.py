@@ -16,6 +16,17 @@ class ColumnType(StrEnum):
     BOOL = "bool"
     ENUM = "enum"
     FORMULA = "formula"
+    DATE = "date"
+
+
+class DatePart(StrEnum):
+    """What a date column's cells hold; any combination, except that timestamp stands alone."""
+
+    YEAR = "year"
+    MONTH = "month"
+    DATE = "date"  # day of the month
+    DAY = "day"  # Monday-Sunday
+    TIMESTAMP = "timestamp"
 
 
 class TableCreate(BaseModel):
@@ -54,6 +65,7 @@ class ColumnAdd(TableRef):
     column: str
     name: str
     type: ColumnType
+    date_parts: list[DatePart] | None = None  # date columns only, required for them
 
 
 class ColumnUpdate(TableRef):
@@ -62,6 +74,7 @@ class ColumnUpdate(TableRef):
     name: str
     new_name: str | None = None
     type: ColumnType | None = None
+    date_parts: list[DatePart] | None = None  # only with type date; None keeps a date column's parts
 
 
 class ColumnDelete(TableRef):
@@ -101,12 +114,15 @@ class Column(BaseModel):
     name: str
     type: ColumnType
     values: list[str] | None = None  # allowed values, enum columns only
+    date_parts: list[DatePart] | None = None  # date columns only
 
     @classmethod
-    def create(cls, name: str, column_type: ColumnType, enum_values: list[str]) -> Column:
+    def create(
+        cls, name: str, column_type: ColumnType, enum_values: list[str], date_parts: list[DatePart] | None
+    ) -> Column:
         """Build a column, keeping the enum values only if it's an enum column."""
         values = enum_values if column_type == ColumnType.ENUM else None
-        return cls(name=name, type=column_type, values=values)
+        return cls(name=name, type=column_type, values=values, date_parts=date_parts)
 
 
 class TableData(BaseModel):
