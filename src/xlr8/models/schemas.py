@@ -15,6 +15,7 @@ class ColumnType(StrEnum):
     FLOAT = "float"
     BOOL = "bool"
     ENUM = "enum"
+    FORMULA = "formula"
 
 
 class TableCreate(BaseModel):
@@ -76,10 +77,21 @@ class EnumSet(TableRef):
     values: list[str]
 
 
-class CellSet(TableRef):
-    """Set one cell's value; null clears it."""
+class CellRef(TableRef):
+    """Request body referencing a cell, e.g. "C2"."""
 
     cell: str
+
+
+class CellSet(CellRef):
+    """Set one cell's value; null clears it."""
+
+    value: bool | str | int | float | None
+
+
+class CellValue(BaseModel):
+    """One cell's value."""
+
     value: bool | str | int | float | None
 
 
@@ -89,6 +101,12 @@ class Column(BaseModel):
     name: str
     type: ColumnType
     values: list[str] | None = None  # allowed values, enum columns only
+
+    @classmethod
+    def create(cls, name: str, column_type: ColumnType, enum_values: list[str]) -> Column:
+        """Build a column, keeping the enum values only if it's an enum column."""
+        values = enum_values if column_type == ColumnType.ENUM else None
+        return cls(name=name, type=column_type, values=values)
 
 
 class TableData(BaseModel):

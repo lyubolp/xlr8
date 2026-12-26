@@ -273,3 +273,13 @@ def test_set_cell_invalid(
     with pytest.raises(ValueError):
         svc.set_cell(session, table, cell, value)
     assert read_csv(root) == csv
+
+
+def test_get_cell(make_table: Callable[[str], Table]) -> None:
+    """Raw values are returned; rows past the end are empty, columns past the end are an error."""
+    table = make_table("a,b\n1,=A1\n")
+    assert svc.get_cell(table, "A1") == 1
+    assert svc.get_cell(table, "B1") == "=A1"
+    assert svc.get_cell(table, "A2") is None
+    with pytest.raises(ValueError, match="No column C"):
+        svc.get_cell(table, "C1")

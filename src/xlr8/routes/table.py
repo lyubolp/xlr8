@@ -54,8 +54,9 @@ def _build_table_response(table: Table, df: pl.DataFrame) -> TableData:
     """Build the response from a table and its raw contents, evaluating formula columns."""
     types = table_service.get_columns(table)
     columns = [Column.create(c, types[c], table_service.get_enum(table, c)) for c in df.columns]
+    cache: formulas.Cache = {}
     rows = [
-        [formulas.evaluate(df, c, i) if types[c] == ColumnType.FORMULA else v for c, v in zip(df.columns, row)]
+        [formulas.evaluate(df, c, i, cache) if types[c] == ColumnType.FORMULA else v for c, v in zip(df.columns, row)]
         for i, row in enumerate(df.rows())
     ]
     return TableData(columns=columns, rows=rows)

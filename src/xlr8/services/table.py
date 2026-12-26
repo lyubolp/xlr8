@@ -16,6 +16,7 @@ DTYPES = {
     ColumnType.FLOAT: pl.Float64,
     ColumnType.BOOL: pl.Boolean,
     ColumnType.ENUM: pl.String,
+    ColumnType.FORMULA: pl.String,
 }
 BOOLS = {"true": True, "false": False, "1": True, "0": False}
 
@@ -169,6 +170,15 @@ def set_enum(session: Session, table: Table, name: str, values: list[str]) -> pl
     return df
 
 
+def get_cell(table: Table, cell: str) -> bool | str | int | float | None:
+    """Return one cell's raw value, as stored in the CSV (formulas aren't evaluated). Rows past the end are None."""
+    col, row = parse_cell(cell)
+    df = load_table(table)
+    if col >= df.width:
+        raise ValueError(f"No column {cell[0].upper()}")
+    return df[row, col] if row < df.height else None
+
+
 def set_cell(session: Session, table: Table, cell: str, value: bool | str | float | None) -> pl.DataFrame:
     """Set one cell, converting value to the column's type. "" clears it. Rows past the end are added."""
     col, row = parse_cell(cell)
@@ -178,7 +188,7 @@ def set_cell(session: Session, table: Table, cell: str, value: bool | str | floa
     name = df.columns[col]
     try:
         # Via str so 1.5 -> int fails instead of truncating
-        s = pl.Series([None if value in ("", None) else str(value)])
+        s = pl.Series(values=[None if value in ("", None) else str(value)])
         value = _cast(s, get_columns(table)[name], get_enum(table, name))[0]
     except pl.exceptions.InvalidOperationError as e:
         raise ValueError(f"Can't convert {value!r} to {get_columns(table)[name]}") from e

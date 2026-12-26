@@ -22,3 +22,7 @@ just run
 `just reset` deletes the database and the `vault` directory and recreates an empty schema.
 
 Then open http://localhost:8000 for the UI, or http://localhost:8000/docs for the API.
+
+## Formulas
+
+See [docs/formulas.md](docs/formulas.md) for the syntax.

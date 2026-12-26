@@ -53,6 +53,26 @@ def test_enum_column(client: TestClient, root: Path, create: Callable[..., dict[
     assert (root / "t.csv").read_text() == "size\nS\nM\n"
 
 
+def test_formula_column(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
+    """The CSV keeps the raw formula, the response has the evaluated value; other columns are untouched."""
+    (root / "t.csv").write_text("n\n1\n")
+    table_id = create()["id"]
+
+    client.post("/table/columns/add", json={"table_id": table_id, "column": "B", "name": "f", "type": "formula"})
+    response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "B1", "value": "=A1+1"})
+    assert response.json()["rows"] == [[1, 2]]
+    assert (root / "t.csv").read_text() == "n,f\n1,=A1+1\n"
+
+    response = client.post("/table/cells/raw", json={"table_id": table_id, "cell": "B1"})
+    assert response.json() == {"value": "=A1+1"}
+    response = client.post("/table/cells/raw", json={"table_id": table_id, "cell": "A1"})
+    assert response.json() == {"value": 1}
+
+    response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "B2", "value": "=1/0"})
+    assert response.status_code == 200
+    assert response.json()["rows"] == [[1, 2], [None, "#ERROR: Division by zero"]]
+
+
 @pytest.mark.parametrize(
     ("url", "body"),
     [
@@ -61,6 +81,8 @@ def test_enum_column(client: TestClient, root: Path, create: Callable[..., dict[
         ("/table/columns/delete", {"name": "missing"}),
         ("/table/cells/set", {"cell": "A1", "value": 1.5}),
         ("/table/cells/set", {"cell": "nope", "value": 1}),
+        ("/table/cells/raw", {"cell": "B1"}),
+        ("/table/cells/raw", {"cell": "nope"}),
         ("/table/enums/set", {"name": "missing", "values": ["x"]}),
     ],
 )
