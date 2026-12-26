@@ -1,7 +1,6 @@
 """Routes operating on a single table's contents."""
 
-import uuid
-from collections.abc import Callable
+from collections.abc import Iterator
 from typing import Annotated
 
 import polars as pl
@@ -11,7 +10,9 @@ from sqlalchemy.orm import Session
 from xlr8.db import get_session
 from xlr8.models.models import Table
 from xlr8.models.schemas import (
+    CellRef,
     CellSet,
+    CellValue,
     Column,
     ColumnAdd,
     ColumnDelete,
@@ -21,64 +22,94 @@ from xlr8.models.schemas import (
     TableData,
     TableRef,
 )
-from xlr8.services import crud
-from xlr8.services import table as svc
+from xlr8.services import crud, formulas
+from xlr8.services import table as table_service
 
 router = APIRouter(prefix="/table", tags=["table"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
-def _run(session: Session, table_id: uuid.UUID, op: Callable[[Table], pl.DataFrame]) -> TableData:
-    """Look up the table, run op on it, and map service errors to HTTP errors."""
-    table = crud.get_table(session, table_id)
+def _get_table(body: TableRef, session: SessionDep) -> Iterator[Table]:
+    """Yield the table referenced in the body, and map errors raised by the route to HTTP errors.
+
+    The parameter must be named `body`, like in the routes: FastAPI then parses both from the same JSON object
+    instead of expecting one key per parameter.
+    """
+    table = crud.get_table(session, body.table_id)
     if table is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Table not found")
     try:
-        df = op(table)
+        yield table
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Table file not found")
-    types = svc.get_columns(table)
-    columns = [
-        Column(name=c, type=types[c], values=svc.get_enum(table, c) if types[c] == ColumnType.ENUM else None)
-        for c in df.columns
+
+
+TableDep = Annotated[Table, Depends(_get_table)]
+
+
+def _build_table_response(table: Table, df: pl.DataFrame) -> TableData:
+    """Build the response from a table and its raw contents, evaluating formula columns."""
+    types = table_service.get_columns(table)
+    columns = [Column.create(c, types[c], table_service.get_enum(table, c)) for c in df.columns]
+    rows = [
+        [formulas.evaluate(df, c, i) if types[c] == ColumnType.FORMULA else v for c, v in zip(df.columns, row)]
+        for i, row in enumerate(df.rows())
     ]
-    return TableData(columns=columns, rows=df.rows())
+    return TableData(columns=columns, rows=rows)
 
 
 @router.post("/open", response_model=TableData)
-def open_table(body: TableRef, session: SessionDep):
+def open_table(table: TableDep):
     """Return the table's contents."""
-    return _run(session, body.table_id, svc.load_table)
+    df = table_service.load_table(table)
+    return _build_table_response(table, df)
+
+
+@router.get("/columns")
+def get_column_types():
+    """Return the column types."""
+    return [item.value for item in ColumnType]
 
 
 @router.post("/columns/add", response_model=TableData)
-def add_column(body: ColumnAdd, session: SessionDep):
+def add_column(body: ColumnAdd, table: TableDep, session: SessionDep):
     """Insert an empty column."""
-    return _run(session, body.table_id, lambda t: svc.add_column(session, t, body.column, body.name, body.type))
+    df = table_service.add_column(session, table, body.column, body.name, body.type)
+    return _build_table_response(table, df)
 
 
 @router.post("/columns/update", response_model=TableData)
-def update_column(body: ColumnUpdate, session: SessionDep):
+def update_column(body: ColumnUpdate, table: TableDep, session: SessionDep):
     """Rename a column and/or change its type."""
-    return _run(session, body.table_id, lambda t: svc.update_column(session, t, body.name, body.new_name, body.type))
+    df = table_service.update_column(session, table, body.name, body.new_name, body.type)
+    return _build_table_response(table, df)
 
 
 @router.post("/columns/delete", response_model=TableData)
-def delete_column(body: ColumnDelete, session: SessionDep):
+def delete_column(body: ColumnDelete, table: TableDep, session: SessionDep):
     """Delete a column."""
-    return _run(session, body.table_id, lambda t: svc.delete_column(session, t, body.name))
+    df = table_service.delete_column(session, table, body.name)
+    return _build_table_response(table, df)
 
 
 @router.post("/enums/set", response_model=TableData)
-def set_enum(body: EnumSet, session: SessionDep):
+def set_enum(body: EnumSet, table: TableDep, session: SessionDep):
     """Replace a column's allowed enum values."""
-    return _run(session, body.table_id, lambda t: svc.set_enum(session, t, body.name, body.values))
+    df = table_service.set_enum(session, table, body.name, body.values)
+    return _build_table_response(table, df)
+
+
+@router.post("/cells/raw", response_model=CellValue)
+def get_raw_cell(body: CellRef, table: TableDep):
+    """Return one cell's raw value; differs from the table's contents only for formulas."""
+    return CellValue(value=table_service.get_cell(table, body.cell))
 
 
 @router.post("/cells/set", response_model=TableData)
-def set_cell(body: CellSet, session: SessionDep):
+def set_cell(body: CellSet, table: TableDep, session: SessionDep):
     """Set one cell's value."""
-    return _run(session, body.table_id, lambda t: svc.set_cell(session, t, body.cell, body.value))
+    df = table_service.set_cell(session, table, body.cell, body.value)
+    return _build_table_response(table, df)
