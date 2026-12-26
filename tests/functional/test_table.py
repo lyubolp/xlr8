@@ -23,8 +23,8 @@ def test_edit_table_contents(client: TestClient, root: Path, create: Callable[..
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "B2", "value": "5"})
     assert response.json() == {
         "columns": [
-            {"name": "s", "type": "str", "values": None, "date_parts": None},
-            {"name": "n", "type": "int", "values": None, "date_parts": None},
+            {"name": "s", "type": "str", "values": None, "colors": None, "date_parts": None},
+            {"name": "n", "type": "int", "values": None, "colors": None, "date_parts": None},
         ],
         "rows": [["x", None], [None, 5]],
     }
@@ -32,12 +32,18 @@ def test_edit_table_contents(client: TestClient, root: Path, create: Callable[..
     response = client.post(
         "/table/columns/update", json={"table_id": table_id, "name": "n", "new_name": "f", "type": "float"}
     )
-    assert response.json()["columns"][1] == {"name": "f", "type": "float", "values": None, "date_parts": None}
+    assert response.json()["columns"][1] == {
+        "name": "f",
+        "type": "float",
+        "values": None,
+        "colors": None,
+        "date_parts": None,
+    }
     assert response.json()["rows"][1] == [None, 5.0]
 
     response = client.post("/table/columns/delete", json={"table_id": table_id, "name": "s"})
     assert response.json() == {
-        "columns": [{"name": "f", "type": "float", "values": None, "date_parts": None}],
+        "columns": [{"name": "f", "type": "float", "values": None, "colors": None, "date_parts": None}],
         "rows": [[None], [5.0]],
     }
     assert (root / "t.csv").read_text() == "f\n\n5.0\n"
@@ -50,13 +56,34 @@ def test_enum_column(client: TestClient, root: Path, create: Callable[..., dict[
 
     client.post("/table/enums/set", json={"table_id": table_id, "name": "size", "values": ["S", "M"]})
     response = client.post("/table/columns/update", json={"table_id": table_id, "name": "size", "type": "enum"})
-    assert response.json()["columns"] == [{"name": "size", "type": "enum", "values": ["M", "S"], "date_parts": None}]
+    assert response.json()["columns"] == [
+        {"name": "size", "type": "enum", "values": ["M", "S"], "colors": {}, "date_parts": None}
+    ]
 
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A2", "value": "M"})
     assert response.json()["rows"] == [["S"], ["M"]]
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A1", "value": "XL"})
     assert response.status_code == 400
     assert (root / "t.csv").read_text() == "size\nS\nM\n"
+
+
+def test_enum_colors(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
+    """Set, read, change and delete the colors of enum values; only #rrggbb is accepted."""
+    (root / "t.csv").write_text("size\nS\n")
+    ref = {"table_id": create()["id"], "name": "size"}
+    client.post("/table/enums/set", json={**ref, "values": ["S", "M"]})
+    client.post("/table/columns/update", json={**ref, "type": "enum"})
+
+    response = client.post("/table/enums/colors/set", json={**ref, "colors": {"S": "#AABBCC", "M": "#112233"}})
+    assert response.json()["columns"][0]["colors"] == {"S": "#aabbcc", "M": "#112233"}
+    client.post("/table/enums/colors/set", json={**ref, "colors": {"S": "#000000"}})
+    assert client.post("/table/enums/colors", json=ref).json() == {"S": "#000000", "M": "#112233"}
+    response = client.post("/table/enums/colors/delete", json={**ref, "values": ["S"]})
+    assert response.json()["columns"][0]["colors"] == {"M": "#112233"}
+
+    for color in ("red", "#fff", "#11223g", "#112233;", None):
+        response = client.post("/table/enums/colors/set", json={**ref, "colors": {"M": color}})
+        assert response.status_code == 422
 
 
 def test_formula_column(client: TestClient, root: Path, create: Callable[..., dict[str, Any]]) -> None:
@@ -85,7 +112,7 @@ def test_date_column(client: TestClient, root: Path, create: Callable[..., dict[
     body = {"table_id": table_id, "column": "A", "name": "d", "type": "date", "date_parts": ["month", "year"]}
     response = client.post("/table/columns/add", json=body)
     assert response.json()["columns"] == [
-        {"name": "d", "type": "date", "values": None, "date_parts": ["year", "month"]}
+        {"name": "d", "type": "date", "values": None, "colors": None, "date_parts": ["year", "month"]}
     ]
 
     response = client.post("/table/cells/set", json={"table_id": table_id, "cell": "A2", "value": "2026-12"})
@@ -109,6 +136,9 @@ def test_date_column(client: TestClient, root: Path, create: Callable[..., dict[
         ("/table/cells/raw", {"cell": "B1"}),
         ("/table/cells/raw", {"cell": "nope"}),
         ("/table/enums/set", {"name": "missing", "values": ["x"]}),
+        ("/table/enums/colors", {"name": "missing"}),
+        ("/table/enums/colors/set", {"name": "a", "colors": {"missing": "#112233"}}),
+        ("/table/enums/colors/delete", {"name": "a", "values": ["missing"]}),
     ],
 )
 def test_invalid_operation_is_400(

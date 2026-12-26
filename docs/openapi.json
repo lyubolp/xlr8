@@ -474,6 +474,136 @@
         }
       }
     },
+    "/table/enums/colors": {
+      "post": {
+        "tags": [
+          "table"
+        ],
+        "summary": "Get Enum Colors",
+        "description": "Return the colors of a column's enum values, without the values that have none.",
+        "operationId": "get_enum_colors_table_enums_colors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnumRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Get Enum Colors Table Enums Colors Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/table/enums/colors/set": {
+      "post": {
+        "tags": [
+          "table"
+        ],
+        "summary": "Set Enum Colors",
+        "description": "Set (add or change) the colors of enum values; the others keep theirs.",
+        "operationId": "set_enum_colors_table_enums_colors_set_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnumColorsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableData"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/table/enums/colors/delete": {
+      "post": {
+        "tags": [
+          "table"
+        ],
+        "summary": "Delete Enum Colors",
+        "description": "Remove the colors of enum values.",
+        "operationId": "delete_enum_colors_table_enums_colors_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnumColorsDelete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableData"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/table/cells/raw": {
       "post": {
         "tags": [
@@ -756,6 +886,20 @@
             ],
             "title": "Values"
           },
+          "colors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colors"
+          },
           "date_parts": {
             "anyOf": [
               {
@@ -922,6 +1066,83 @@
         ],
         "title": "DatePart",
         "description": "What a date column's cells hold; any combination, except that timestamp stands alone."
+      },
+      "EnumColorsDelete": {
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Table Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_id",
+          "name",
+          "values"
+        ],
+        "title": "EnumColorsDelete",
+        "description": "Remove the colors of some enum values; the values themselves stay."
+      },
+      "EnumColorsSet": {
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Table Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "colors": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "type": "object",
+            "title": "Colors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_id",
+          "name",
+          "colors"
+        ],
+        "title": "EnumColorsSet",
+        "description": "Set the colors of some enum values, e.g. {\"done\": \"#1fb26b\"}; the others keep theirs."
+      },
+      "EnumRef": {
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Table Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table_id",
+          "name"
+        ],
+        "title": "EnumRef",
+        "description": "Request body referencing a column's enum by column name."
       },
       "EnumSet": {
         "properties": {

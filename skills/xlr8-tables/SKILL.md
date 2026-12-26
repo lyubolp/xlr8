@@ -21,9 +21,9 @@ Opening a table, and every successful change to its contents, returns the whole 
 ```json
 {
   "columns": [
-    {"name": "item", "type": "str", "values": null, "date_parts": null},
-    {"name": "status", "type": "enum", "values": ["done", "open"], "date_parts": null},
-    {"name": "due", "type": "date", "values": null, "date_parts": ["year", "month"]}
+    {"name": "item", "type": "str", "values": null, "colors": null, "date_parts": null},
+    {"name": "status", "type": "enum", "values": ["done", "open"], "colors": {"done": "#1fb26b"}, "date_parts": null},
+    {"name": "due", "type": "date", "values": null, "colors": null, "date_parts": ["year", "month"]}
   ],
   "rows": [["Pen", "open", "December 2026"], ["Bag", null, null]]
 }
@@ -45,6 +45,9 @@ Opening a table, and every successful change to its contents, returns the whole 
 | `POST /table/columns/update` | `table_id`, `name`, `new_name`?, `type`?, `date_parts`? | Rename and/or convert |
 | `POST /table/columns/delete` | `table_id`, `name` | Deletes the column's data, shifting later ones left |
 | `POST /table/enums/set` | `table_id`, `name`, `values` | Replaces the **whole** list of allowed values |
+| `POST /table/enums/colors` | `table_id`, `name` | Returns `{value: color}` for the values that have a color |
+| `POST /table/enums/colors/set` | `table_id`, `name`, `colors` | Adds or changes colors: `{"done": "#1fb26b"}`. Values not listed keep theirs |
+| `POST /table/enums/colors/delete` | `table_id`, `name`, `values` | Removes the colors of these values, not the values |
 | `POST /table/cells/set` | `table_id`, `cell`, `value` | `null` or `""` clears the cell |
 | `POST /table/cells/set-many` | `table_id`, `cells` | `cells` maps cells to values: `{"A1": "Pen", "B1": 1.5}`. All or nothing: one invalid value rejects the whole request |
 | `POST /table/rows/delete` | `table_id`, `row` | Deletes row number `row` (1 is the first), moving later ones up |
@@ -66,7 +69,7 @@ Note `/tables` (the list) versus `/table` (one table's contents).
 
 Converting a column fails, changing nothing, if any value doesn't fit the new type.
 
-**Enums.** A new enum column allows nothing until `/table/enums/set` is called. To convert an existing column, set its enum values first, then update its type to `enum`. To add one allowed value, send the current `values` plus the new one. A value still used by a cell can't be removed.
+**Enums.** A new enum column allows nothing until `/table/enums/set` is called. To convert an existing column, set its enum values first, then update its type to `enum`. To add one allowed value, send the current `values` plus the new one. A value still used by a cell can't be removed. Colors are optional, always `#rrggbb`; values that stay in the list keep theirs.
 
 **Dates.** `date_parts` is required for a new date column: any combination of `year`, `month`, `date` (day of the month) and `day` (weekday), or `timestamp` alone. Send numbers in year-month-date order, never the displayed form:
 

@@ -36,3 +36,4 @@ class Enum(Base):
     table: Mapped[Table] = relationship(back_populates="enums")
     column_name: Mapped[str]
     value: Mapped[str]
+    color: Mapped[str | None]  # "#rrggbb"; None if none was picked

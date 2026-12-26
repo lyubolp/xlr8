@@ -19,6 +19,9 @@ from xlr8.models.schemas import (
     ColumnDelete,
     ColumnType,
     ColumnUpdate,
+    EnumColorsDelete,
+    EnumColorsSet,
+    EnumRef,
     EnumSet,
     RowDelete,
     TableData,
@@ -56,7 +59,12 @@ def _build_table_response(table: Table, df: pl.DataFrame) -> TableData:
     """Build the response from a table and its raw contents, evaluating formulas and formatting dates."""
     types = table_service.get_columns(table)
     date_parts = table_service.get_date_parts(table)
-    columns = [Column.create(c, types[c], table_service.get_enum(table, c), date_parts.get(c)) for c in df.columns]
+    columns = [
+        Column.create(
+            c, types[c], table_service.get_enum(table, c), table_service.get_enum_colors(table, c), date_parts.get(c)
+        )
+        for c in df.columns
+    ]
     cache: formulas.Cache = {}
 
     def display(name: str, row: int, value: Any) -> Any:
@@ -115,6 +123,26 @@ def delete_row(body: RowDelete, table: TableDep, session: SessionDep):
 def set_enum(body: EnumSet, table: TableDep, session: SessionDep):
     """Replace a column's allowed enum values."""
     df = table_service.set_enum(session, table, body.name, body.values)
+    return _build_table_response(table, df)
+
+
+@router.post("/enums/colors", response_model=dict[str, str])
+def get_enum_colors(body: EnumRef, table: TableDep):
+    """Return the colors of a column's enum values, without the values that have none."""
+    return table_service.get_enum_colors(table, body.name)
+
+
+@router.post("/enums/colors/set", response_model=TableData)
+def set_enum_colors(body: EnumColorsSet, table: TableDep, session: SessionDep):
+    """Set (add or change) the colors of enum values; the others keep theirs."""
+    df = table_service.set_enum_colors(session, table, body.name, body.colors)
+    return _build_table_response(table, df)
+
+
+@router.post("/enums/colors/delete", response_model=TableData)
+def delete_enum_colors(body: EnumColorsDelete, table: TableDep, session: SessionDep):
+    """Remove the colors of enum values."""
+    df = table_service.set_enum_colors(session, table, body.name, dict.fromkeys(body.values))
     return _build_table_response(table, df)
 
 

@@ -1,1 +1,1 @@
-./skills/xlr8-tables/SKILL.md
+../../../skills/xlr8-tables/SKILL.md

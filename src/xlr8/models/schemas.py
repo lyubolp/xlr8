@@ -2,9 +2,11 @@
 
 import uuid
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$", to_lower=True)]
 
 
 class ColumnType(StrEnum):
@@ -90,6 +92,24 @@ class EnumSet(TableRef):
     values: list[str]
 
 
+class EnumRef(TableRef):
+    """Request body referencing a column's enum by column name."""
+
+    name: str
+
+
+class EnumColorsSet(EnumRef):
+    """Set the colors of some enum values, e.g. {"done": "#1fb26b"}; the others keep theirs."""
+
+    colors: dict[str, HexColor]
+
+
+class EnumColorsDelete(EnumRef):
+    """Remove the colors of some enum values; the values themselves stay."""
+
+    values: list[str]
+
+
 class CellRef(TableRef):
     """Request body referencing a cell, e.g. "C2"."""
 
@@ -126,15 +146,27 @@ class Column(BaseModel):
     name: str
     type: ColumnType
     values: list[str] | None = None  # allowed values, enum columns only
+    colors: dict[str, str] | None = None  # value -> "#rrggbb" for values that have one, enum columns only
     date_parts: list[DatePart] | None = None  # date columns only
 
     @classmethod
     def create(
-        cls, name: str, column_type: ColumnType, enum_values: list[str], date_parts: list[DatePart] | None
+        cls,
+        name: str,
+        column_type: ColumnType,
+        enum_values: list[str],
+        enum_colors: dict[str, str],
+        date_parts: list[DatePart] | None,
     ) -> Column:
-        """Build a column, keeping the enum values only if it's an enum column."""
-        values = enum_values if column_type == ColumnType.ENUM else None
-        return cls(name=name, type=column_type, values=values, date_parts=date_parts)
+        """Build a column, keeping the enum values and colors only if it's an enum column."""
+        is_enum = column_type == ColumnType.ENUM
+        return cls(
+            name=name,
+            type=column_type,
+            values=enum_values if is_enum else None,
+            colors=enum_colors if is_enum else None,
+            date_parts=date_parts,
+        )
 
 
 class TableData(BaseModel):

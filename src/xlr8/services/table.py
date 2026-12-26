@@ -99,6 +99,13 @@ def get_enum(table: Table, name: str) -> list[str]:
     return sorted(e.value for e in table.enums if e.column_name == name)
 
 
+def get_enum_colors(table: Table, name: str) -> dict[str, str]:
+    """Return the colors of a column's enum values; values without one are left out."""
+    if name not in table.columns:
+        raise ValueError(f"No such column: {name}")
+    return {e.value: e.color for e in table.enums if e.column_name == name and e.color is not None}
+
+
 def _cast(
     s: pl.Series,
     column_type: ColumnType,
@@ -232,6 +239,23 @@ def set_enum(session: Session, table: Table, name: str, values: list[str]) -> pl
     kept = {e.value: e for e in table.enums if e.column_name == name}
     others = [e for e in table.enums if e.column_name != name]
     table.enums = others + [kept.get(v) or Enum(column_name=name, value=v) for v in values]
+    session.commit()
+    return df
+
+
+def set_enum_colors(session: Session, table: Table, name: str, colors: Mapping[str, str | None]) -> pl.DataFrame:
+    """Set the colors of enum values; None removes one. Values not in colors keep theirs.
+
+    If any value is unknown, nothing is changed.
+    """
+    df = load_table(table)
+    _require_column(df, name)
+    enums = {e.value: e for e in table.enums if e.column_name == name}
+    unknown = [v for v in colors if v not in enums]
+    if unknown:
+        raise ValueError(f"{name} has no enum values {unknown}")
+    for value, color in colors.items():
+        enums[value].color = color
     session.commit()
     return df
 

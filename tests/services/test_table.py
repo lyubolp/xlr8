@@ -207,6 +207,22 @@ def test_set_enum_invalid(session: Session, make_table: Callable[[str], Table]) 
     assert svc.get_enum(table, "a") == ["x"]
 
 
+def test_enum_colors(session: Session, make_table: Callable[[str], Table]) -> None:
+    """Colors survive changes to the enum and renames, and an unknown value changes nothing."""
+    table = make_table("a\nx\n")
+    svc.set_enum(session, table, "a", ["x", "y"])
+    svc.set_enum_colors(session, table, "a", {"x": "#111111", "y": "#222222"})
+    with pytest.raises(ValueError):
+        svc.set_enum_colors(session, table, "a", {"x": "#333333", "missing": "#333333"})
+    svc.set_enum(session, table, "a", ["x", "z"])
+    svc.update_column(session, table, "a", new_name="b")
+    assert svc.get_enum_colors(table, "b") == {"x": "#111111"}
+    svc.set_enum_colors(session, table, "b", {"x": None})
+    assert svc.get_enum_colors(table, "b") == {}
+    with pytest.raises(ValueError):
+        svc.get_enum_colors(table, "a")
+
+
 def test_enum_column(session: Session, root: Path, make_table: Callable[[str], Table]) -> None:
     """An enum column only takes its values, is stored as plain strings, and its enum follows renames and deletes."""
     table = make_table("a,c\nx,1\n")
