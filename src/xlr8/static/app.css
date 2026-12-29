@@ -1,0 +1,126 @@
+/* Fonts are bundled (SIL Open Font License, see fonts/) so the app works offline. Encode Sans Expanded has no
+   Cyrillic; those letters fall back to Nunito. */
+@font-face { font-family: "Encode Sans Expanded"; font-weight: 100; font-display: swap; src: url("fonts/encode-sans-expanded-latin-ext-100-normal.woff2") format("woff2");
+  unicode-range: U+0, U+D, U+20, U+A0, U+100-130, U+134-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1C4-1CC, U+1E6-1E7, U+1EA-1EB, U+1F1-1F5, U+1FA-21B, U+22A-22D, U+230-233, U+237, U+259, U+2BC, U+2BE-2BF, U+2C7-2CC, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E08-1E09, U+1E0C-1E0F, U+1E14-1E17, U+1E1C-1E1D, U+1E20-1E21, U+1E24-1E25, U+1E2A-1E2B, U+1E2E-1E2F, U+1E36-1E37, U+1E3A-1E3B, U+1E42-1E49, U+1E4C-1E53, U+1E5A-1E5B, U+1E5E-1E69, U+1E6C-1E6F, U+1E78-1E7B, U+1E80-1E85, U+1E8E-1E8F, U+1E92-1E93, U+1E97, U+1E9E, U+1EF2-1EF9, U+2020, U+20A1, U+20A3-20A4, U+20A6-20A7, U+20A9, U+20AB, U+20AD, U+20B1-20B2, U+20B5, U+20B9-20BA, U+20BC-20BD, U+20BF, U+2113; }
+@font-face { font-family: "Encode Sans Expanded"; font-weight: 100; font-display: swap; src: url("fonts/encode-sans-expanded-latin-100-normal.woff2") format("woff2");
+  unicode-range: U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Nunito"; font-weight: 300; font-display: swap; src: url("fonts/nunito-cyrillic-300-normal.woff2") format("woff2");
+  unicode-range: U+0, U+D, U+20, U+A0, U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116; }
+@font-face { font-family: "Nunito"; font-weight: 300; font-display: swap; src: url("fonts/nunito-latin-ext-300-normal.woff2") format("woff2");
+  unicode-range: U+0, U+D, U+20, U+A0, U+100-130, U+132, U+134-151, U+154-17E, U+181, U+18A, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1B3-1B4, U+1C4-1CE, U+1D4, U+1E5-1E7, U+1E9-1EB, U+1EF, U+1FA-21B, U+21F, U+226-228, U+22A-22D, U+230-233, U+237, U+253, U+257, U+259, U+292, U+2B9-2BA, U+2BC, U+2BE-2BF, U+2C7-2CC, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E08-1E09, U+1E0C-1E0F, U+1E14-1E17, U+1E1C-1E1D, U+1E20-1E21, U+1E24-1E25, U+1E2A-1E2B, U+1E2E-1E2F, U+1E36-1E37, U+1E3A-1E3B, U+1E42-1E49, U+1E4C-1E53, U+1E5A-1E5B, U+1E5E-1E69, U+1E6C-1E6F, U+1E78-1E7B, U+1E80-1E85, U+1E8E-1E8F, U+1E92-1E93, U+1E97, U+1E9E, U+1EF2-1EF9, U+2020, U+20A1, U+20A3-20A4, U+20A6-20A7, U+20A9, U+20AB, U+20AD-20AE, U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BC-20BD, U+2113; }
+@font-face { font-family: "Nunito"; font-weight: 300; font-display: swap; src: url("fonts/nunito-latin-300-normal.woff2") format("woff2");
+  unicode-range: U+0, U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215; }
+
+:root {
+  color-scheme: dark;
+  --bg: #181b20; --side: #101215; --stripe: #20242b; --row-hover: #2b313a; --hover: #383e48;
+  --ink: #e8eaee; --soft: #a9b1bd; --muted: #b4bbc6; --line: #2a2e35; --line-strong: #464d58; --field-line: #626b79;
+  --accent: #1f6fdb; --focus: #7db2ff; --link: #a9cdff; --link-hover: #d3e4ff; --danger: #ff9a90;
+  --selected: #1c3355; --selected-ink: #b9d4ff;
+  --pop: #23272e; --pop-line: #3b414b; --pop-item: #2e333b; --shadow: rgba(0, 0, 0, .5);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fff; --side: #f3f5f8; --stripe: #f5f6f9; --row-hover: #e6eefb; --hover: #e9eef6;
+  --ink: #161b24; --soft: #505a6b; --muted: #3f4857; --line: #e6e9ee; --line-strong: #c3c9d3; --field-line: #a9b1bf;
+  --accent: #1769d6; --focus: #1a73e8; --link: #0b47a0; --link-hover: #0b3d91; --danger: #b3261e;
+  --selected: #dbe7fb; --selected-ink: #0b3d91;
+  --pop: #fff; --pop-line: #d5dae3; --pop-item: #f3f5f8; --shadow: rgba(20, 30, 50, .18);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; display: flex; height: 100vh; font: 300 15px/20px Nunito, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: inherit; }
+button, input, select { font: inherit; color: inherit; }
+button { min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--pop-item); cursor: pointer; }
+button:hover { background: var(--hover); }
+button.quiet { background: none; }
+button.quiet:hover { background: var(--hover); }
+button.primary { padding: 0 14px; background: var(--accent); color: #fff; }
+button.primary:hover { filter: brightness(1.1); }
+button.danger { color: var(--danger); }
+input:not([type="checkbox"]), select { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--bg); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+a { color: var(--link); text-decoration: none; }
+a:hover { color: var(--link-hover); text-decoration: underline; }
+
+aside { flex: 0 0 220px; padding: 20px 12px; overflow-y: auto; background: var(--side); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 0 0 8px; margin-bottom: 20px; }
+h1 { font-size: 20px; }
+#theme { width: 36px; margin-left: auto; padding: 0; display: grid; place-items: center; color: var(--soft); }
+#theme svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+:root:not([data-theme="light"]) .moon, :root[data-theme="light"] .sun { display: none; }
+#tables { list-style: none; }
+nav button { width: 100%; margin-bottom: 2px; padding: 8px; text-align: left; overflow-wrap: anywhere; }
+nav button[aria-current], nav button[aria-current]:hover { background: var(--selected); color: var(--selected-ink); }
+#add-open { color: var(--soft); }
+
+main { flex: 1; min-width: 0; padding: 20px 24px 0; display: flex; flex-direction: column; gap: 16px; }
+main header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 36px; }
+h2 { font-size: 26px; line-height: 32px; overflow-wrap: anywhere; }
+#count { color: var(--soft); }
+#add-column-open { margin-left: auto; }
+#error { padding: 8px 12px; border: 1px solid var(--danger); border-radius: 6px; color: var(--danger); overflow-wrap: anywhere; }
+
+.grid { flex: 1; min-height: 0; overflow: auto; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
+th { font-weight: inherit; text-align: left; }
+thead th { position: sticky; top: 0; z-index: 1; height: 44px; padding: 0 4px; background: var(--bg); border-bottom: 1px solid var(--line-strong); }
+thead button { width: 100%; padding: 0 8px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+thead button::after { content: ""; width: 5px; height: 5px; margin: -3px 2px 0 auto; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.letter { font-size: 12px; color: var(--soft); }
+tbody { font: 100 14px/20px "Encode Sans Expanded", Nunito, system-ui, sans-serif; }
+tbody th, td { height: 36px; border-bottom: 1px solid var(--line); }
+tbody tr:nth-child(even) > * { background: var(--stripe); }
+tbody tr:hover > * { background: var(--row-hover); }
+td { min-width: 90px; max-width: 420px; padding: 7px 12px; white-space: pre-wrap; overflow-wrap: break-word; }
+td:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+td a { overflow-wrap: anywhere; }
+td:has(a) { min-width: 170px; }
+td.enum { padding: 4px 8px; white-space: nowrap; }
+.row { width: 64px; padding: 0 4px 0 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.row div { display: flex; align-items: center; justify-content: space-between; }
+.row button { width: 28px; min-height: 28px; padding: 0; background: none; color: var(--danger); font-size: 16px; }
+.row button:hover { background: var(--hover); }
+.tag { display: inline-block; min-height: 26px; padding: 3px 10px; border-radius: 13px; font-size: 13px; }
+button.tag:hover { filter: brightness(1.12); }
+button.unset, button.unset:hover { background: none; color: var(--muted); }
+.row button, .unset { opacity: 0; }
+tr:hover .row button, tr:hover .unset, .row button:focus-visible, .unset:focus-visible { opacity: 1; }
+@media (hover: none) { .row button, .unset { opacity: 1; } }
+
+.menu, dialog { border: 1px solid var(--pop-line); border-radius: 10px; background: var(--pop); color: var(--ink); box-shadow: 0 12px 32px var(--shadow); }
+.menu { position: fixed; inset: auto; margin: 0; width: 250px; max-height: calc(100vh - 16px); padding: 14px; overflow: auto; }
+.menu:popover-open { display: flex; flex-direction: column; gap: 12px; }
+.menu button { text-align: left; }
+.menu button.primary { text-align: center; }
+.menu label { display: flex; flex-direction: column; gap: 4px; }
+.menu.options { width: auto; min-width: 170px; max-width: 320px; padding: 6px; gap: 0; font: 100 14px/20px "Encode Sans Expanded", Nunito, system-ui, sans-serif; }
+.menu.options button { padding: 4px 6px; background: none; }
+.menu.options button:hover { background: var(--hover); }
+.menu.options button[aria-pressed="true"] { background: var(--selected); }
+.menu.options label { flex-direction: row; align-items: center; justify-content: space-between; padding: 4px 6px 4px 16px; }
+.menu.options input[type="color"] { width: 48px; min-height: 28px; padding: 2px; }
+dialog { width: 320px; padding: 20px; }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog form { display: flex; flex-direction: column; gap: 12px; }
+#enum-values { width: 420px; }
+#enum-list { max-height: 50vh; margin: 0 -4px; padding: 4px; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+#enum-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 6px; }
+#enum-list button { min-width: 78px; }
+#enum-list .swatch { width: 36px; min-width: 0; padding: 0; border: 1px solid var(--field-line); }
+#enum-list .swatch.auto { border-style: dashed; background: none; }
+#enum-list small { grid-column: 2 / -1; padding-left: 11px; font-size: 13px; line-height: 18px; color: var(--soft); }
+#enum-list .removed input { text-decoration: line-through; opacity: .55; }
+#enum-list .removed small { color: var(--danger); }
+#enum-add { align-self: flex-start; color: var(--soft); }
+h3 { font-size: 18px; }
+.buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 700px) {
+  body { flex-direction: column; }
+  aside { flex: none; max-height: 40vh; padding: 12px; }
+  .brand { margin-bottom: 8px; }
+  main { min-height: 0; padding: 12px 12px 0; }
+}
