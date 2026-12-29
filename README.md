@@ -23,6 +23,15 @@ just run
 
 Then open http://localhost:8000 for the UI, or http://localhost:8000/docs for the API.
 
+### Docker
+
+```
+docker build -t xlr8 .
+docker run -p 127.0.0.1:8000:8000 -v xlr8-data:/data xlr8
+```
+
+The `/data` volume holds the database and the CSV files (`/data/vault`). Migrations run on every start. There is no authentication, so think twice before publishing the port beyond localhost.
+
 ## Formulas
 
 See [docs/formulas.md](docs/formulas.md) for the syntax.
