@@ -32,6 +32,8 @@ docker run -p 127.0.0.1:8000:8000 -v xlr8-data:/data xlr8
 
 The `/data` volume holds the database and the CSV files (`/data/vault`). Migrations run on every start. There is no authentication, so think twice before publishing the port beyond localhost.
 
+`GET /health` returns `{"status": "ok"}`, or 503 if the database is unreachable or not migrated; use it for health checks.
+
 ## Formulas
 
 See [docs/formulas.md](docs/formulas.md) for the syntax.
