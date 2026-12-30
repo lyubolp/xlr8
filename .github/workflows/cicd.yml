@@ -57,11 +57,9 @@ jobs:
       - name: Install just
         run: sudo apt install just
 
-      - name: Run the unit tests
-        run: just unit_tests
+      - name: Run the tests
+        run: just test
 
-      - name: Run the functional tests
-        run: just functional_tests
 
   docker:
     needs: test
