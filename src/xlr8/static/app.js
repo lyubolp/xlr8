@@ -161,6 +161,9 @@ function paint(node, color) {
   return node;
 }
 
+// Booleans look and are picked like choices, with fixed colors.
+const BOOL = { values: ["true", "false"], colors: { true: COLORS.Green, false: COLORS.Red } };
+
 function enumCell(cell, value, column) {
   const { name, values } = column;
   const { table } = current;
@@ -205,6 +208,8 @@ function linkFor(text) {
 function cellView(cell, value, column) {
   const { type } = column;
   if (type === "enum") return enumCell(cell, value, column);
+  // As a string: `false` would pass for an empty cell.
+  if (type === "bool") return enumCell(cell, value === null ? null : String(value), { ...column, ...BOOL });
   const { table } = current;
   const text = value === null ? "" : String(value);
   const td = el("td", { contentEditable: "plaintext-only", title: cell });
